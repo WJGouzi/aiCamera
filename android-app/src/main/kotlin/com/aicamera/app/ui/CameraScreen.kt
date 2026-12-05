@@ -16,6 +16,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -43,6 +44,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -70,6 +73,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -93,6 +97,7 @@ import com.aicamera.app.theme.LocalCameraTheme
 import com.aicamera.core.AdvisorEngine
 import com.aicamera.core.model.FrameMeta
 import com.aicamera.core.model.NormalizedBox
+import com.aicamera.core.model.NormalizedPoint
 import com.aicamera.core.model.PhotoAdvice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -157,6 +162,13 @@ fun CameraScreen(
 
     var motionState by remember { mutableStateOf(DeviceMotionState()) }
     var isTiltAcceptable by remember { mutableStateOf(true) }
+    var adviceUiRotation by remember { mutableFloatStateOf(0f) }
+    val uiRotation = motionState.uiRotationDegrees
+    val animatedUiRotation by animateFloatAsState(
+        targetValue = uiRotation,
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        label = "uiRotation"
+    )
     var guidancePhase by remember { mutableStateOf(GuidancePhase.IDLE) }
     var didAlignToCenter by remember { mutableStateOf(false) }
     var refLuma by remember { mutableStateOf<LumaFrame?>(null) }
@@ -189,8 +201,8 @@ fun CameraScreen(
         }
     }
 
-    LaunchedEffect(motionState.rollDegrees) {
-        val absRoll = abs(motionState.rollDegrees)
+    LaunchedEffect(motionState.relativeRollDegrees) {
+        val absRoll = abs(motionState.relativeRollDegrees)
         isTiltAcceptable = if (isTiltAcceptable) {
             absRoll <= 7.0f
         } else {
@@ -198,8 +210,8 @@ fun CameraScreen(
         }
     }
 
-    val (targetMoveX, targetMoveY) = remember(currentAdvice) {
-        currentAdvice?.let(::computeTargetMoveVector) ?: (0f to 0f)
+    val (targetMoveX, targetMoveY) = remember(currentAdvice, adviceUiRotation) {
+        currentAdvice?.let { computeTargetMoveVector(it, adviceUiRotation) } ?: (0f to 0f)
     }
     val remainingX = when (guidancePhase) {
         GuidancePhase.ALIGNING -> targetMoveX + trackResult.shiftX
@@ -312,12 +324,12 @@ fun CameraScreen(
         if (thumb != null) lastThumbBitmap = thumb
     }
 
-    // B 引擎：陀螺仪水平 + 3D朝向 + 握持稳定性监测（纯离线 0 Token）
-    DisposableEffect(context, settings.enableLevelGuide, currentAdvice != null) {
+    // B 引擎：陀螺仪水平 + 3D朝向 + 握持稳定性监测（纯离线 0 Token，始终监听以支撑横竖屏 UI 自动旋正）
+    DisposableEffect(context) {
         val monitor = LevelSensorMonitor(context) { state ->
             motionState = state
         }
-        if (settings.enableLevelGuide || currentAdvice != null) monitor.start()
+        monitor.start()
         onDispose { monitor.stop() }
     }
 
@@ -428,6 +440,9 @@ fun CameraScreen(
             captureAspect.ratio
         }
         val capturedRefZoom = controller.currentZoomRatio
+        val capturedUiRotation = motionState.uiRotationDegrees
+        val isLandscapeCapture = abs(capturedUiRotation) == 90f
+        val uprightAspect = if (isLandscapeCapture) 1f / activeViewfinderRatio else activeViewfinderRatio
         isAnalyzing = true
         guidancePhase = GuidancePhase.IDLE
         didAlignToCenter = false
@@ -441,12 +456,16 @@ fun CameraScreen(
                     FrameTracker.toLuma(rawBitmap)
                 }
                 val jpegBytes = withContext(Dispatchers.Default) {
-                    controller.compressBitmapToJpeg(rawBitmap, maxLongEdgePx = providerConfig.maxLongEdgePx)
+                    controller.compressBitmapToJpeg(
+                        rawBitmap,
+                        maxLongEdgePx = providerConfig.maxLongEdgePx,
+                        rotateDegrees = -capturedUiRotation
+                    )
                 }
                 val lockedAspectLabel = when (captureAspect) {
-                    CaptureAspect.RATIO_4_3 -> "3:4"
+                    CaptureAspect.RATIO_4_3 -> if (isLandscapeCapture) "4:3" else "3:4"
                     CaptureAspect.RATIO_1_1 -> "1:1"
-                    CaptureAspect.RATIO_16_9 -> "9:16"
+                    CaptureAspect.RATIO_16_9 -> if (isLandscapeCapture) "16:9" else "9:16"
                     CaptureAspect.FULL -> "原比例"
                 }
                 val meta = FrameMeta(
@@ -456,18 +475,20 @@ fun CameraScreen(
                     currentEv = controller.currentEvValue,
                     highlightRatio = exposureStats.highlightRatio,
                     shadowRatio = exposureStats.shadowRatio,
-                    rollDegrees = motionState.rollDegrees,
-                    viewfinderAspect = activeViewfinderRatio,
+                    rollDegrees = motionState.relativeRollDegrees,
+                    viewfinderAspect = uprightAspect,
                     lockedAspectLabel = lockedAspectLabel
                 )
                 val result = withContext(Dispatchers.IO) {
                     AdvisorEngine(providerConfig).analyzeFrame(jpegBytes, meta)
                 }
                 isAnalyzing = false
-                result.onSuccess { advice ->
+                result.onSuccess { rawAdvice ->
+                    val advice = mapAdviceToPortraitView(rawAdvice, capturedUiRotation)
                     onTokenUsed(advice.usageTokens)
                     refLuma = capturedRefLuma
                     refZoom = capturedRefZoom
+                    adviceUiRotation = capturedUiRotation
                     trackResult = TrackResult(0f, 0f, 1f, reliable = true)
                     currentAdvice = advice
                     paramsApplied = true
@@ -475,7 +496,7 @@ fun CameraScreen(
                     previewViewRef?.let { pv ->
                         controller.focusAtNormalized(pv, advice.focusPoint.x, advice.focusPoint.y)
                     }
-                    val (moveVecX, moveVecY) = computeTargetMoveVector(advice)
+                    val (moveVecX, moveVecY) = computeTargetMoveVector(advice, capturedUiRotation)
                     val needsMove = hypot(moveVecX.toDouble(), moveVecY.toDouble()) >= 0.05
                     if (needsMove) {
                         guidancePhase = GuidancePhase.ALIGNING
@@ -580,6 +601,8 @@ fun CameraScreen(
                 showGrid = settings.enableGridLines,
                 showLevel = settings.enableLevelGuide,
                 rollDegrees = motionState.rollDegrees,
+                relativeRollDegrees = motionState.relativeRollDegrees,
+                uiRotationDegrees = uiRotation,
                 advice = currentAdvice,
                 displayCropBox = liveCropBox,
                 animatedEv = evAnim.value,
@@ -606,16 +629,22 @@ fun CameraScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = if (flashOn) "⚡ 开" else "⚡",
-                    color = if (flashOn) theme.accent else if (isFullBleed) Color.White else theme.textPrimary.copy(alpha = 0.85f),
-                    fontSize = 15.sp,
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
+                        .size(34.dp)
+                        .clip(CircleShape)
                         .then(if (isFullBleed) Modifier.background(Color.Black.copy(alpha = 0.28f)) else Modifier)
                         .clickable { flashOn = controller.toggleFlash() }
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                )
+                ) {
+                    FlashIcon(
+                        flashOn = flashOn,
+                        color = if (flashOn) theme.accent else if (isFullBleed) Color.White else theme.textPrimary.copy(alpha = 0.88f),
+                        modifier = Modifier
+                            .size(18.dp)
+                            .rotate(animatedUiRotation)
+                    )
+                }
 
                 if (paramsApplied || currentAdvice != null) {
                     Surface(
@@ -672,28 +701,46 @@ fun CameraScreen(
                                 }
                             }
                         ) {
-                            Text(
-                                text = if (timerSeconds == 0) "⏱ 关" else "⏱ ${timerSeconds}s",
-                                color = if (timerSeconds > 0) theme.accent else theme.textSecondary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier
+                                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                                    .rotate(if (timerSeconds == 0) animatedUiRotation else 0f)
+                            ) {
+                                TimerIcon(
+                                    active = timerSeconds > 0,
+                                    color = if (timerSeconds > 0) theme.accent else theme.textSecondary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                if (timerSeconds > 0) {
+                                    Text(
+                                        text = "${timerSeconds}s",
+                                        color = theme.accent,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
-                Text(
-                    text = "···",
-                    color = if (isFullBleed) Color.White else theme.textPrimary.copy(alpha = 0.9f),
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
+                        .size(34.dp)
                         .clip(CircleShape)
                         .then(if (isFullBleed) Modifier.background(Color.Black.copy(alpha = 0.28f)) else Modifier)
                         .clickable(onClick = onOpenSettings)
-                        .padding(horizontal = 10.dp, vertical = 3.dp)
-                )
+                ) {
+                    SettingsGearIcon(
+                        color = if (isFullBleed) Color.White else theme.textPrimary.copy(alpha = 0.9f),
+                        modifier = Modifier
+                            .size(19.dp)
+                            .rotate(animatedUiRotation)
+                    )
+                }
             }
 
             // 2.2 中间提示与构图建议安全热区（支持双指捏合触发圆弧滚轮变焦）
@@ -724,7 +771,8 @@ fun CameraScreen(
                     initDy = targetMoveY,
                     remainingX = remainingX,
                     remainingY = remainingY,
-                    remainingDist = remainingDist
+                    remainingDist = remainingDist,
+                    uiRotationDegrees = uiRotation
                 )
                 val topHint: String? = when {
                     toastText != null -> toastText
@@ -744,17 +792,33 @@ fun CameraScreen(
                 } else {
                     Color.Black.copy(alpha = 0.58f)
                 }
+                val topHintAlign = when (uiRotation) {
+                    90f -> Alignment.CenterEnd
+                    -90f -> Alignment.CenterStart
+                    180f -> Alignment.BottomCenter
+                    else -> Alignment.TopCenter
+                }
+                val topHintPadding = when (uiRotation) {
+                    90f -> Modifier.padding(end = 12.dp)
+                    -90f -> Modifier.padding(start = 12.dp)
+                    180f -> Modifier.padding(bottom = 14.dp)
+                    else -> Modifier.padding(top = 14.dp)
+                }
                 androidx.compose.animation.AnimatedVisibility(
                     visible = topHint != null,
                     enter = fadeIn(animationSpec = tween(260)),
                     exit = fadeOut(animationSpec = tween(260)),
                     modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 14.dp)
+                        .align(topHintAlign)
+                        .then(topHintPadding)
+                        .rotateLayout(uiRotation)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = topPillBg
+                        color = topPillBg,
+                        modifier = Modifier
+                            .widthIn(max = 260.dp)
+                            .rotate(animatedUiRotation)
                     ) {
                         Text(
                             text = topHint.orEmpty(),
@@ -766,21 +830,35 @@ fun CameraScreen(
                     }
                 }
 
-                // 底部完整构图建议卡（自动生效、不截断文字、动态展示调参状态）
+                // 底部完整构图建议卡（自动生效、不截断文字、动态展示调参状态，横屏自动跟随旋转）
+                val adviceAlign = when (uiRotation) {
+                    90f -> Alignment.CenterStart
+                    -90f -> Alignment.CenterEnd
+                    180f -> Alignment.TopCenter
+                    else -> Alignment.BottomCenter
+                }
+                val adviceOuterModifier = when {
+                    abs(uiRotation) == 90f -> Modifier
+                        .align(adviceAlign)
+                        .padding(horizontal = 10.dp)
+                        .rotateLayout(uiRotation)
+                    else -> Modifier
+                        .align(adviceAlign)
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                }
                 androidx.compose.animation.AnimatedVisibility(
                     visible = currentAdvice != null,
                     enter = fadeIn(animationSpec = tween(320)),
                     exit = fadeOut(animationSpec = tween(260)),
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                    modifier = adviceOuterModifier
                 ) {
                     currentAdvice?.let { advice ->
                         Surface(
                             shape = RoundedCornerShape(18.dp),
                             color = theme.adviceBarBg,
                             border = BorderStroke(0.8.dp, theme.adviceBarBorder),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = (if (abs(uiRotation) == 90f) Modifier.widthIn(max = 256.dp) else Modifier.fillMaxWidth())
+                                .rotate(animatedUiRotation)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -868,7 +946,8 @@ fun CameraScreen(
                             text = countdownRemaining.toString(),
                             color = Color.White.copy(alpha = 0.92f),
                             fontSize = 72.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.rotate(animatedUiRotation)
                         )
                     }
                 }
@@ -893,6 +972,7 @@ fun CameraScreen(
                 minZoom = minZoom,
                 maxZoom = maxZoom,
                 expanded = isZoomDialExpanded,
+                uiRotationDegrees = animatedUiRotation,
                 onExpandedChange = { isZoomDialExpanded = it },
                 onZoomChanged = { target ->
                     currentZoom = controller.setZoomRatio(target)
@@ -941,13 +1021,16 @@ fun CameraScreen(
                             bitmap = thumb,
                             contentDescription = "最新照片",
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .rotate(animatedUiRotation)
                         )
                     } else {
-                        Text(
-                            text = "相册",
+                        AlbumPlaceholderIcon(
                             color = theme.textSecondary,
-                            fontSize = 11.sp
+                            modifier = Modifier
+                                .size(22.dp)
+                                .rotate(animatedUiRotation)
                         )
                     }
                 }
@@ -1037,52 +1120,35 @@ fun CameraScreen(
                     }
                 }
 
-                // 帮我构图（克制原生图标按钮，无霓虹渐变）
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                // 智能构图（原生取景框纯图标按钮，无文字、无霓虹渐变）
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(theme.surfaceBg)
+                        .border(
+                            width = 1.2.dp,
+                            color = if (currentAdvice != null || isAnalyzing) theme.accent else theme.accent.copy(alpha = 0.78f),
+                            shape = CircleShape
+                        )
                         .clickable(enabled = !isAnalyzing) { triggerSmartFraming() }
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(46.dp)
-                            .clip(CircleShape)
-                            .background(theme.surfaceBg)
-                            .border(
-                                width = 1.2.dp,
-                                color = if (currentAdvice != null || isAnalyzing) theme.accent else theme.accent.copy(alpha = 0.75f),
-                                shape = CircleShape
-                            )
-                    ) {
-                        if (isAnalyzing) {
-                            CircularProgressIndicator(
-                                color = theme.accent,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        } else {
-                            Text(
-                                text = if (currentAdvice != null) "↻" else "⌜⌟",
-                                color = theme.accent,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                    if (isAnalyzing) {
+                        CircularProgressIndicator(
+                            color = theme.accent,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    } else {
+                        SmartFramingIcon(
+                            hasAdvice = currentAdvice != null,
+                            color = theme.accent,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .rotate(animatedUiRotation)
+                        )
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = when {
-                            isAnalyzing -> "分析中"
-                            currentAdvice != null -> "换一个"
-                            else -> "帮我构图"
-                        },
-                        color = theme.accent,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Medium
-                    )
                 }
             }
             }
@@ -1090,7 +1156,77 @@ fun CameraScreen(
     }
 }
 
-private fun computeTargetMoveVector(advice: PhotoAdvice): Pair<Float, Float> {
+private fun Modifier.rotateLayout(degrees: Float): Modifier {
+    if (abs(degrees) != 90f) return this
+    return this.layout { measurable, constraints ->
+        val placeable = measurable.measure(
+            constraints.copy(
+                minWidth = 0,
+                minHeight = 0,
+                maxWidth = constraints.maxHeight,
+                maxHeight = constraints.maxWidth
+            )
+        )
+        layout(placeable.height, placeable.width) {
+            placeable.place(
+                x = (placeable.height - placeable.width) / 2,
+                y = (placeable.width - placeable.height) / 2
+            )
+        }
+    }
+}
+
+private fun mapAdviceToPortraitView(advice: PhotoAdvice, uiRotationDegrees: Float): PhotoAdvice {
+    if (uiRotationDegrees == 0f) return advice
+    val b = advice.cropBox
+    val fp = advice.focusPoint
+    val mappedBox = when (uiRotationDegrees) {
+        90f -> NormalizedBox(
+            x1 = (1f - b.y2).coerceIn(0f, 1f),
+            y1 = b.x1.coerceIn(0f, 1f),
+            x2 = (1f - b.y1).coerceIn(0f, 1f),
+            y2 = b.x2.coerceIn(0f, 1f)
+        )
+        -90f -> NormalizedBox(
+            x1 = b.y1.coerceIn(0f, 1f),
+            y1 = (1f - b.x2).coerceIn(0f, 1f),
+            x2 = b.y2.coerceIn(0f, 1f),
+            y2 = (1f - b.x1).coerceIn(0f, 1f)
+        )
+        else -> NormalizedBox(
+            x1 = (1f - b.x2).coerceIn(0f, 1f),
+            y1 = (1f - b.y2).coerceIn(0f, 1f),
+            x2 = (1f - b.x1).coerceIn(0f, 1f),
+            y2 = (1f - b.y1).coerceIn(0f, 1f)
+        )
+    }
+    val mappedFocus = when (uiRotationDegrees) {
+        90f -> NormalizedPoint(x = (1f - fp.y).coerceIn(0f, 1f), y = fp.x.coerceIn(0f, 1f))
+        -90f -> NormalizedPoint(x = fp.y.coerceIn(0f, 1f), y = (1f - fp.x).coerceIn(0f, 1f))
+        else -> NormalizedPoint(x = (1f - fp.x).coerceIn(0f, 1f), y = (1f - fp.y).coerceIn(0f, 1f))
+    }
+    return advice.copy(cropBox = mappedBox, focusPoint = mappedFocus)
+}
+
+private fun rotateVectorToPortrait(vx: Float, vy: Float, uiRotationDegrees: Float): Pair<Float, Float> {
+    return when (uiRotationDegrees) {
+        90f -> -vy to vx
+        -90f -> vy to -vx
+        180f, -180f -> -vx to -vy
+        else -> vx to vy
+    }
+}
+
+private fun rotateVectorFromPortrait(vx: Float, vy: Float, uiRotationDegrees: Float): Pair<Float, Float> {
+    return when (uiRotationDegrees) {
+        90f -> vy to -vx
+        -90f -> -vy to vx
+        180f, -180f -> -vx to -vy
+        else -> vx to vy
+    }
+}
+
+private fun computeTargetMoveVector(advice: PhotoAdvice, uiRotationDegrees: Float = 0f): Pair<Float, Float> {
     val initDx = ((advice.cropBox.x1 + advice.cropBox.x2) * 0.5f) - 0.5f
     val initDy = ((advice.cropBox.y1 + advice.cropBox.y2) * 0.5f) - 0.5f
     val hint = advice.moveHint
@@ -1106,8 +1242,9 @@ private fun computeTargetMoveVector(advice: PhotoAdvice): Pair<Float, Float> {
         else -> 0f
     }
 
-    val targetX = if (abs(initDx) >= 0.055f) initDx else hintDx
-    val targetY = if (abs(initDy) >= 0.055f) initDy else hintDy
+    val (rotHintDx, rotHintDy) = rotateVectorToPortrait(hintDx, hintDy, uiRotationDegrees)
+    val targetX = if (abs(initDx) >= 0.055f) initDx else rotHintDx
+    val targetY = if (abs(initDy) >= 0.055f) initDy else rotHintDy
     return targetX to targetY
 }
 
@@ -1167,31 +1304,34 @@ private fun rememberLiveGuidanceHint(
     initDy: Float,
     remainingX: Float,
     remainingY: Float,
-    remainingDist: Float
+    remainingDist: Float,
+    uiRotationDegrees: Float = 0f
 ): String? {
     if (currentAdvice == null) return null
     if (phase == GuidancePhase.ZOOMING) return "已对齐主体，正在平滑变焦…"
     if (isSubjectLost) return "主体已偏离画面，请移回原目标"
+    val (uInitDx, uInitDy) = rotateVectorFromPortrait(initDx, initDy, uiRotationDegrees)
+    val (uRemX, uRemY) = rotateVectorFromPortrait(remainingX, remainingY, uiRotationDegrees)
     if (!isAimAligned && (phase == GuidancePhase.ALIGNING || phase == GuidancePhase.READY)) {
         if (phase == GuidancePhase.READY) {
-            return if (abs(remainingX) >= abs(remainingY)) {
-                if (remainingX < 0f) "画面偏了，往左移回构图位置" else "画面偏了，往右移回构图位置"
+            return if (abs(uRemX) >= abs(uRemY)) {
+                if (uRemX < 0f) "画面偏了，往左移回构图位置" else "画面偏了，往右移回构图位置"
             } else {
-                if (remainingY < 0f) "画面偏了，略往上移回构图位置" else "画面偏了，略往下移回构图位置"
+                if (uRemY < 0f) "画面偏了，略往上移回构图位置" else "画面偏了，略往下移回构图位置"
             }
         }
         if (remainingDist <= 0.10f) return "就快对齐中心圆环了，微调一下"
-        return if (abs(remainingX) >= abs(remainingY)) {
-            if (remainingX < 0f) {
-                if (initDx > 0.03f) "右移过头了，往左回一点" else "继续往左移，对准目标圆环"
+        return if (abs(uRemX) >= abs(uRemY)) {
+            if (uRemX < 0f) {
+                if (uInitDx > 0.03f) "右移过头了，往左回一点" else "继续往左移，对准目标圆环"
             } else {
-                if (initDx < -0.03f) "左移过头了，往右回一点" else "继续往右移，对准目标圆环"
+                if (uInitDx < -0.03f) "左移过头了，往右回一点" else "继续往右移，对准目标圆环"
             }
         } else {
-            if (remainingY < 0f) {
-                if (initDy > 0.03f) "往下太过了，镜头略往上移" else "镜头略抬高/上移，对准目标圆环"
+            if (uRemY < 0f) {
+                if (uInitDy > 0.03f) "往下太过了，镜头略往上移" else "镜头略抬高/上移，对准目标圆环"
             } else {
-                if (initDy < -0.03f) "抬太高了，镜头略往下移" else "镜头略压低/下移，对准目标圆环"
+                if (uInitDy < -0.03f) "抬太高了，镜头略往下移" else "镜头略压低/下移，对准目标圆环"
             }
         }
     }

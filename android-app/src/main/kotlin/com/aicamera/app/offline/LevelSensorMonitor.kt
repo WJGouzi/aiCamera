@@ -12,6 +12,8 @@ import kotlin.math.sqrt
 
 data class DeviceMotionState(
     val rollDegrees: Float = 0f,
+    val relativeRollDegrees: Float = 0f,
+    val uiRotationDegrees: Float = 0f,
     val pitchDegrees: Float = 0f,
     val yawDegrees: Float = 0f,
     val isSteady: Boolean = false
@@ -34,6 +36,7 @@ class LevelSensorMonitor(
             ?: sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
 
     private var smoothedRoll = 0f
+    private var discreteUiRotation = 0f
     private var smoothedPitch = 0f
     private var smoothedYaw = 0f
     private var hasRotationSample = false
@@ -48,6 +51,7 @@ class LevelSensorMonitor(
         steadySinceMs = 0L
         currentSteady = false
         hasRotationSample = false
+        discreteUiRotation = 0f
         accelerometer?.let {
             sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
         }
@@ -89,10 +93,21 @@ class LevelSensorMonitor(
                     }
                 }
 
-                // 仅当手机接近竖屏/横屏握持时计算水平倾角
-                if (abs(y) > 2.5f || abs(x) > 2.5f) {
+                // 仅当手机接近竖屏/横屏握持时计算水平倾角与 4 向握持朝向（带迟滞防抖）
+                val xyMag = sqrt((x * x + y * y).toDouble()).toFloat()
+                if (xyMag > 3.2f) {
                     val rawDegrees = Math.toDegrees(atan2(-x.toDouble(), y.toDouble())).toFloat()
-                    smoothedRoll = smoothedRoll * 0.80f + rawDegrees * 0.20f
+                    val rollDiff = normalizeAngleDelta(rawDegrees - smoothedRoll)
+                    smoothedRoll = normalizeAngle(smoothedRoll + rollDiff * 0.20f)
+
+                    val candidate = when {
+                        abs(normalizeAngleDelta(rawDegrees - 0f)) <= 28f -> 0f
+                        abs(normalizeAngleDelta(rawDegrees - (-90f))) <= 28f -> 90f
+                        abs(normalizeAngleDelta(rawDegrees - 90f)) <= 28f -> -90f
+                        abs(normalizeAngleDelta(rawDegrees - 180f)) <= 28f -> 180f
+                        else -> discreteUiRotation
+                    }
+                    discreteUiRotation = candidate
                 }
             }
 
@@ -123,6 +138,8 @@ class LevelSensorMonitor(
             onSensorUpdate(
                 DeviceMotionState(
                     rollDegrees = smoothedRoll,
+                    relativeRollDegrees = normalizeAngleDelta(smoothedRoll + discreteUiRotation),
+                    uiRotationDegrees = discreteUiRotation,
                     pitchDegrees = smoothedPitch,
                     yawDegrees = smoothedYaw,
                     isSteady = currentSteady

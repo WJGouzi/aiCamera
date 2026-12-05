@@ -42,6 +42,8 @@ fun CameraOverlay(
     showGrid: Boolean,
     showLevel: Boolean,
     rollDegrees: Float,
+    relativeRollDegrees: Float = rollDegrees,
+    uiRotationDegrees: Float = 0f,
     advice: PhotoAdvice?,
     displayCropBox: NormalizedBox? = null,
     animatedEv: Float = 0f,
@@ -147,19 +149,22 @@ fun CameraOverlay(
             val cy = h * 0.5f
             val cx = w * 0.5f
             val barHalf = 44.dp.toPx()
-            val isLevel = abs(rollDegrees) <= 2.2f
+            val isLevel = abs(relativeRollDegrees) <= 2.2f
             val levelColor = if (isLevel) ReadyEmerald else Color.White.copy(alpha = 0.50f)
 
+            val baseRad = Math.toRadians((-uiRotationDegrees).toDouble())
+            val bx = cos(baseRad).toFloat()
+            val by = sin(baseRad).toFloat()
             drawLine(
                 color = Color.White.copy(alpha = 0.30f),
-                start = Offset(cx - barHalf - 16.dp.toPx(), cy),
-                end = Offset(cx - barHalf - 4.dp.toPx(), cy),
+                start = Offset(cx - bx * (barHalf + 16.dp.toPx()), cy - by * (barHalf + 16.dp.toPx())),
+                end = Offset(cx - bx * (barHalf + 4.dp.toPx()), cy - by * (barHalf + 4.dp.toPx())),
                 strokeWidth = 1.5.dp.toPx()
             )
             drawLine(
                 color = Color.White.copy(alpha = 0.30f),
-                start = Offset(cx + barHalf + 4.dp.toPx(), cy),
-                end = Offset(cx + barHalf + 16.dp.toPx(), cy),
+                start = Offset(cx + bx * (barHalf + 4.dp.toPx()), cy + by * (barHalf + 4.dp.toPx())),
+                end = Offset(cx + bx * (barHalf + 16.dp.toPx()), cy + by * (barHalf + 16.dp.toPx())),
                 strokeWidth = 1.5.dp.toPx()
             )
 

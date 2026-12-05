@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -69,6 +70,7 @@ fun VivoZoomControl(
     minZoom: Float,
     maxZoom: Float,
     expanded: Boolean,
+    uiRotationDegrees: Float = 0f,
     onExpandedChange: (Boolean) -> Unit,
     onZoomChanged: (Float) -> Unit,
     onAnimateZoomTo: (Float) -> Unit,
@@ -118,7 +120,7 @@ fun VivoZoomControl(
                 ?.takeIf { abs(it - currentZoom) < maxOf(0.16f, it * 0.12f) }
 
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = Color.Black.copy(alpha = 0.42f),
                 modifier = Modifier.pointerInput(minZoom, maxZoom) {
                     detectHorizontalDragGestures(
@@ -146,8 +148,8 @@ fun VivoZoomControl(
                 }
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     quickStops.forEach { step ->
@@ -156,11 +158,11 @@ fun VivoZoomControl(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(27.dp)
                                 .clip(CircleShape)
                                 .background(if (selected) Color.Black.copy(alpha = 0.55f) else Color.Transparent)
                                 .then(
-                                    if (selected) Modifier.border(1.2.dp, theme.accent, CircleShape)
+                                    if (selected) Modifier.border(1.1.dp, theme.accent, CircleShape)
                                     else Modifier
                                 )
                                 .clickable {
@@ -176,8 +178,9 @@ fun VivoZoomControl(
                             Text(
                                 text = label,
                                 color = if (selected) theme.accent else Color.White.copy(alpha = 0.85f),
-                                fontSize = 11.5.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                fontSize = 10.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                modifier = Modifier.rotate(uiRotationDegrees)
                             )
                         }
                     }
@@ -186,20 +189,21 @@ fun VivoZoomControl(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .background(Color.Black.copy(alpha = 0.62f))
-                                .border(1.2.dp, theme.accent, RoundedCornerShape(16.dp))
+                                .border(1.1.dp, theme.accent, RoundedCornerShape(14.dp))
                                 .clickable {
                                     onExpandedChange(true)
                                     onInteractionTick()
                                 }
-                                .padding(horizontal = 9.dp, vertical = 7.dp)
+                                .padding(horizontal = 7.dp, vertical = 5.dp)
                         ) {
                             Text(
                                 text = formatLiveZoomLabel(currentZoom),
                                 color = theme.accent,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.rotate(uiRotationDegrees)
                             )
                         }
                     }
@@ -210,7 +214,7 @@ fun VivoZoomControl(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(142.dp)
+                    .height(106.dp)
                     .pointerInput(minZoom, maxZoom) {
                         detectHorizontalDragGestures(
                             onDragStart = {
@@ -238,9 +242,9 @@ fun VivoZoomControl(
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val w = size.width
                     val h = size.height
-                    val radius = (w * 0.66f).coerceAtLeast(220.dp.toPx())
+                    val radius = (w * 0.62f).coerceAtLeast(190.dp.toPx())
                     val centerX = w * 0.5f
-                    val topEdgeY = 34.dp.toPx()
+                    val topEdgeY = 26.dp.toPx()
                     val centerY = topEdgeY + radius
 
                     // 半透明弧形底座与外环
@@ -292,14 +296,14 @@ fun VivoZoomControl(
                     // 主要整数/常用焦段主刻度与数字 + 等效焦距 mm 标注
                     val numberPaint = Paint().apply {
                         color = android.graphics.Color.WHITE
-                        textSize = 13.dp.toPx()
+                        textSize = 11.5.dp.toPx()
                         isAntiAlias = true
                         textAlign = Paint.Align.CENTER
                         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                     }
                     val mmPaint = Paint().apply {
                         color = android.graphics.Color.argb(185, 225, 225, 225)
-                        textSize = 9.5.dp.toPx()
+                        textSize = 8.5.dp.toPx()
                         isAntiAlias = true
                         textAlign = Paint.Align.CENTER
                     }
@@ -321,17 +325,17 @@ fun VivoZoomControl(
                                 strokeWidth = 1.8.dp.toPx()
                             )
 
-                            val labelR = radius - 33.dp.toPx()
+                            val labelR = radius - 26.dp.toPx()
                             val lx = centerX + labelR * cosA
                             val ly = centerY + labelR * sinA
                             val canvas = drawContext.canvas.nativeCanvas
                             canvas.save()
                             canvas.rotate(deltaDeg, lx, ly)
                             numberPaint.color = if (isNearest) accentArgb else android.graphics.Color.WHITE
-                            canvas.drawText(formatStopLabel(stop, includeX = false), lx, ly + 4.dp.toPx(), numberPaint)
+                            canvas.drawText(formatStopLabel(stop, includeX = false), lx, ly + 3.5.dp.toPx(), numberPaint)
 
                             equivalentMmLabel(stop)?.let { mm ->
-                                canvas.drawText(mm, lx, ly + 17.dp.toPx(), mmPaint)
+                                canvas.drawText(mm, lx, ly + 14.dp.toPx(), mmPaint)
                             }
                             canvas.restore()
                         }
@@ -347,7 +351,7 @@ fun VivoZoomControl(
 
                     val livePaint = Paint().apply {
                         color = accentArgb
-                        textSize = 18.dp.toPx()
+                        textSize = 15.dp.toPx()
                         isAntiAlias = true
                         textAlign = Paint.Align.CENTER
                         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
@@ -356,7 +360,7 @@ fun VivoZoomControl(
                     drawContext.canvas.nativeCanvas.drawText(
                         formatLiveZoomLabel(currentZoom),
                         centerX,
-                        topEdgeY - 12.dp.toPx(),
+                        topEdgeY - 9.dp.toPx(),
                         livePaint
                     )
                 }

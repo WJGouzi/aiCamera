@@ -157,22 +157,29 @@ class CameraController(private val context: Context) {
     fun captureBitmapOnMainThread(previewView: PreviewView): Bitmap? = previewView.bitmap
 
     /**
-     * 可在后台线程安全执行：将抓到的预览帧缩放压缩至 512px JPEG（约 25~40KB），用于低 Token 云端构图分析
+     * 可在后台线程安全执行：将抓到的预览帧按当前握持朝向旋正后缩放压缩至 512px JPEG（约 25~40KB），用于低 Token 云端构图分析
      */
     fun compressBitmapToJpeg(
         bitmap: Bitmap,
         maxLongEdgePx: Int = 512,
-        jpegQuality: Int = 65
+        jpegQuality: Int = 65,
+        rotateDegrees: Float = 0f
     ): ByteArray {
-        val longEdge = max(bitmap.width, bitmap.height)
-        val scale = if (longEdge > maxLongEdgePx) maxLongEdgePx.toFloat() / longEdge else 1f
-        val targetW = max(1, (bitmap.width * scale).roundToInt())
-        val targetH = max(1, (bitmap.height * scale).roundToInt())
-
-        val scaled = if (scale < 1f) {
-            Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
+        val upright = if (rotateDegrees != 0f) {
+            val m = Matrix().apply { postRotate(rotateDegrees) }
+            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, m, true)
         } else {
             bitmap
+        }
+        val longEdge = max(upright.width, upright.height)
+        val scale = if (longEdge > maxLongEdgePx) maxLongEdgePx.toFloat() / longEdge else 1f
+        val targetW = max(1, (upright.width * scale).roundToInt())
+        val targetH = max(1, (upright.height * scale).roundToInt())
+
+        val scaled = if (scale < 1f) {
+            Bitmap.createScaledBitmap(upright, targetW, targetH, true)
+        } else {
+            upright
         }
 
         return try {
@@ -181,7 +188,8 @@ class CameraController(private val context: Context) {
                 baos.toByteArray()
             }
         } finally {
-            if (scaled !== bitmap) scaled.recycle()
+            if (scaled !== upright) scaled.recycle()
+            if (upright !== bitmap) upright.recycle()
             bitmap.recycle()
         }
     }
