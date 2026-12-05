@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 640" width="1160" height="640" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <linearGradient id="bgLight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F5F5F7"/>
+      <stop offset="100%" stop-color="#E8E8ED"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-12%" y="-8%" width="124%" height="120%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#000000" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+
+  <rect width="1160" height="640" fill="url(#bgLight)" rx="20"/>
+  <text x="44" y="46" fill="#111111" font-size="21" font-weight="700" letter-spacing="-0.3">aiCamera 预置 4 套去 AI 味主题样式 · vivo X200 Pro mini</text>
+  <text x="44" y="70" fill="#6E6E73" font-size="13">基于统一 Compose Theme Tokens 一键实时切换，无重启、无冗余配置，兼顾暗光专业与户外日光场景</text>
+
+  <!-- ==================== THEME 1: 蔡司暗黑（默认） ==================== -->
+  <g transform="translate(44, 96)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="244" height="478" rx="32" fill="#1C1C1E" stroke="#3A3A3C" stroke-width="1.8"/>
+    <rect x="5" y="5" width="234" height="468" rx="28" fill="#000000"/>
+    <circle cx="122" cy="19" r="4.5" fill="#141414"/>
+
+    <!-- Top Bar -->
+    <text x="20" y="46" fill="#FFFFFF" fill-opacity="0.85" font-size="11">⚡</text>
+    <text x="122" y="46" text-anchor="middle" fill="#F5B942" font-size="10.5" font-weight="500">构图建议</text>
+    <text x="218" y="46" text-anchor="middle" fill="#FFFFFF" fill-opacity="0.85" font-size="13">···</text>
+
+    <!-- 4:3 Viewfinder -->
+    <rect x="5" y="58" width="234" height="278" fill="#2A2724"/>
+    <circle cx="132" cy="154" r="22" fill="#D6D3CE" fill-opacity="0.75"/>
+    <path d="M98 242 C98 194, 166 194, 166 242 L166 300 L98 300 Z" fill="#C7C2BA" fill-opacity="0.65"/>
+    <!-- Warm Amber Framing Brackets -->
+    <rect x="64" y="84" width="152" height="196" fill="none" stroke="#F5B942" stroke-opacity="0.35" stroke-width="1"/>
+    <path d="M64 98 L64 84 L78 84 M202 84 L216 84 L216 98 M64 266 L64 280 L78 280 M202 280 L216 280 L216 266" fill="none" stroke="#F5B942" stroke-width="2.2"/>
+    <!-- Advice Strip -->
+    <rect x="13" y="286" width="218" height="40" rx="12" fill="#141414" fill-opacity="0.88" stroke="#FFFFFF" stroke-opacity="0.12"/>
+    <text x="22" y="303" fill="#FFFFFF" font-size="10" font-weight="600">往右挪一点，画面更干净</text>
+    <text x="22" y="317" fill="#A1A1AA" font-size="9">切 2x · 稍微压暗</text>
+    <rect x="164" y="294" width="58" height="24" rx="12" fill="#F5B942"/>
+    <text x="193" y="310" text-anchor="middle" fill="#111111" font-size="9.5" font-weight="700">按这样拍</text>
+
+    <!-- Focal Bar -->
+    <rect x="44" y="348" width="156" height="24" rx="12" fill="#1C1C1E"/>
+    <text x="64" y="364" text-anchor="middle" fill="#8E8E93" font-size="9.5">0.6</text>
+    <circle cx="102" cy="360" r="10" fill="#2C2C2E" stroke="#F5B942" stroke-width="1"/>
+    <text x="102" y="364" text-anchor="middle" fill="#F5B942" font-size="9.5" font-weight="700">1x</text>
+    <text x="142" y="364" text-anchor="middle" fill="#8E8E93" font-size="9.5">2</text>
+    <text x="180" y="364" text-anchor="middle" fill="#8E8E93" font-size="9.5">3</text>
+
+    <!-- Shutter Row -->
+    <rect x="24" y="394" width="38" height="38" rx="10" fill="#1C1C1E"/>
+    <circle cx="122" cy="413" r="25" fill="none" stroke="#FFFFFF" stroke-width="2.5"/>
+    <circle cx="122" cy="413" r="20" fill="#FFFFFF"/>
+    <circle cx="200" cy="410" r="18" fill="#1C1C1E" stroke="#F5B942" stroke-width="1.2"/>
+    <circle cx="200" cy="410" r="3" fill="#F5B942"/>
+    <text x="200" y="440" text-anchor="middle" fill="#F5B942" font-size="9">帮我构图</text>
+  </g>
+  <circle cx="100" cy="596" r="6" fill="#000000" stroke="#F5B942" stroke-width="2"/>
+  <text x="114" y="601" fill="#111111" font-size="13" font-weight="700">1. 蔡司暗黑（默认）</text>
+  <text x="166" y="620" text-anchor="middle" fill="#6E6E73" font-size="11">纯黑 OLED + 暖琥珀金 · 息屏一体感</text>
+
+  <!-- ==================== THEME 2: 徕卡赤红 ==================== -->
+  <g transform="translate(320, 96)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="244" height="478" rx="32" fill="#1C1C1E" stroke="#3A3A3C" stroke-width="1.8"/>
+    <rect x="5" y="5" width="234" height="468" rx="28" fill="#0B0B0C"/>
+    <circle cx="122" cy="19" r="4.5" fill="#18181A"/>
+
+    <!-- Top Bar -->
+    <text x="20" y="46" fill="#F5F5F2" fill-opacity="0.85" font-size="11">⚡</text>
+    <text x="122" y="46" text-anchor="middle" fill="#E2231A" font-size="10.5" font-weight="600">构图建议</text>
+    <text x="218" y="46" text-anchor="middle" fill="#F5F5F2" fill-opacity="0.85" font-size="13">···</text>
+
+    <!-- 4:3 Viewfinder -->
+    <rect x="5" y="58" width="234" height="278" fill="#27272A"/>
+    <circle cx="132" cy="154" r="22" fill="#E4E4E7" fill-opacity="0.75"/>
+    <path d="M98 242 C98 194, 166 194, 166 242 L166 300 L98 300 Z" fill="#D4D4D8" fill-opacity="0.65"/>
+    <!-- Leica Red Corner Brackets -->
+    <rect x="64" y="84" width="152" height="196" fill="none" stroke="#E2231A" stroke-opacity="0.35" stroke-width="1"/>
+    <path d="M64 98 L64 84 L78 84 M202 84 L216 84 L216 98 M64 266 L64 280 L78 280 M202 280 L216 280 L216 266" fill="none" stroke="#E2231A" stroke-width="2.2"/>
+    <!-- Advice Strip -->
+    <rect x="13" y="286" width="218" height="40" rx="12" fill="#161618" fill-opacity="0.9" stroke="#FFFFFF" stroke-opacity="0.12"/>
+    <text x="22" y="303" fill="#F5F5F2" font-size="10" font-weight="600">往右挪一点，画面更干净</text>
+    <text x="22" y="317" fill="#A1A1AA" font-size="9">切 2x · 稍微压暗</text>
+    <rect x="164" y="294" width="58" height="24" rx="12" fill="#E2231A"/>
+    <text x="193" y="310" text-anchor="middle" fill="#FFFFFF" font-size="9.5" font-weight="700">按这样拍</text>
+
+    <!-- Focal Bar -->
+    <rect x="44" y="348" width="156" height="24" rx="12" fill="#18181B"/>
+    <text x="64" y="364" text-anchor="middle" fill="#71717A" font-size="9.5">0.6</text>
+    <circle cx="102" cy="360" r="10" fill="#27272A" stroke="#E2231A" stroke-width="1.2"/>
+    <text x="102" y="364" text-anchor="middle" fill="#FFFFFF" font-size="9.5" font-weight="700">1x</text>
+    <text x="142" y="364" text-anchor="middle" fill="#71717A" font-size="9.5">2</text>
+    <text x="180" y="364" text-anchor="middle" fill="#71717A" font-size="9.5">3</text>
+
+    <!-- Shutter Row (Signature Leica Red Dot Accent) -->
+    <rect x="24" y="394" width="38" height="38" rx="10" fill="#18181B"/>
+    <circle cx="122" cy="413" r="25" fill="none" stroke="#F5F5F2" stroke-width="2.5"/>
+    <circle cx="122" cy="413" r="20" fill="#F5F5F2"/>
+    <circle cx="122" cy="413" r="4.5" fill="#E2231A"/>
+    <circle cx="200" cy="410" r="18" fill="#18181B" stroke="#E2231A" stroke-width="1.2"/>
+    <circle cx="200" cy="410" r="3" fill="#E2231A"/>
+    <text x="200" y="440" text-anchor="middle" fill="#E2231A" font-size="9">帮我构图</text>
+  </g>
+  <circle cx="388" cy="596" r="6" fill="#0B0B0C" stroke="#E2231A" stroke-width="2"/>
+  <text x="402" y="601" fill="#111111" font-size="13" font-weight="700">2. 徕卡赤红</text>
+  <text x="442" y="620" text-anchor="middle" fill="#6E6E73" font-size="11">炭黑机身 + 德系红点 · 扫街人文风</text>
+
+  <!-- ==================== THEME 3: 富士森绿 ==================== -->
+  <g transform="translate(596, 96)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="244" height="478" rx="32" fill="#232925" stroke="#3B453E" stroke-width="1.8"/>
+    <rect x="5" y="5" width="234" height="468" rx="28" fill="#121614"/>
+    <circle cx="122" cy="19" r="4.5" fill="#1B211E"/>
+
+    <!-- Top Bar -->
+    <text x="20" y="46" fill="#EFECE4" fill-opacity="0.85" font-size="11">⚡</text>
+    <text x="122" y="46" text-anchor="middle" fill="#6BBF86" font-size="10.5" font-weight="500">构图建议</text>
+    <text x="218" y="46" text-anchor="middle" fill="#EFECE4" fill-opacity="0.85" font-size="13">···</text>
+
+    <!-- 4:3 Viewfinder -->
+    <rect x="5" y="58" width="234" height="278" fill="#28302B"/>
+    <circle cx="132" cy="154" r="22" fill="#E6E2D8" fill-opacity="0.78"/>
+    <path d="M98 242 C98 194, 166 194, 166 242 L166 300 L98 300 Z" fill="#D5D0C3" fill-opacity="0.65"/>
+    <!-- Film Green Brackets -->
+    <rect x="64" y="84" width="152" height="196" fill="none" stroke="#6BBF86" stroke-opacity="0.38" stroke-width="1"/>
+    <path d="M64 98 L64 84 L78 84 M202 84 L216 84 L216 98 M64 266 L64 280 L78 280 M202 280 L216 280 L216 266" fill="none" stroke="#6BBF86" stroke-width="2.2"/>
+    <!-- Advice Strip -->
+    <rect x="13" y="286" width="218" height="40" rx="12" fill="#1A211D" fill-opacity="0.92" stroke="#6BBF86" stroke-opacity="0.22"/>
+    <text x="22" y="303" fill="#EFECE4" font-size="10" font-weight="600">往右挪一点，画面更干净</text>
+    <text x="22" y="317" fill="#9CA8A0" font-size="9">切 2x · 稍微压暗</text>
+    <rect x="164" y="294" width="58" height="24" rx="12" fill="#6BBF86"/>
+    <text x="193" y="310" text-anchor="middle" fill="#0F1712" font-size="9.5" font-weight="700">按这样拍</text>
+
+    <!-- Focal Bar -->
+    <rect x="44" y="348" width="156" height="24" rx="12" fill="#1C231F"/>
+    <text x="64" y="364" text-anchor="middle" fill="#7D8A82" font-size="9.5">0.6</text>
+    <circle cx="102" cy="360" r="10" fill="#28332D" stroke="#6BBF86" stroke-width="1"/>
+    <text x="102" y="364" text-anchor="middle" fill="#EFECE4" font-size="9.5" font-weight="700">1x</text>
+    <text x="142" y="364" text-anchor="middle" fill="#7D8A82" font-size="9.5">2</text>
+    <text x="180" y="364" text-anchor="middle" fill="#7D8A82" font-size="9.5">3</text>
+
+    <!-- Shutter Row -->
+    <rect x="24" y="394" width="38" height="38" rx="10" fill="#1C231F"/>
+    <circle cx="122" cy="413" r="25" fill="none" stroke="#EFECE4" stroke-width="2.5"/>
+    <circle cx="122" cy="413" r="20" fill="#EFECE4"/>
+    <circle cx="200" cy="410" r="18" fill="#1C231F" stroke="#6BBF86" stroke-width="1.2"/>
+    <circle cx="200" cy="410" r="3" fill="#6BBF86"/>
+    <text x="200" y="440" text-anchor="middle" fill="#6BBF86" font-size="9">帮我构图</text>
+  </g>
+  <circle cx="664" cy="596" r="6" fill="#121614" stroke="#6BBF86" stroke-width="2"/>
+  <text x="678" y="601" fill="#111111" font-size="13" font-weight="700">3. 富士森绿</text>
+  <text x="718" y="620" text-anchor="middle" fill="#6E6E73" font-size="11">胶片墨绿 + 奶油米白 · 复古氛围感</text>
+
+  <!-- ==================== THEME 4: 日光极简白 ==================== -->
+  <g transform="translate(872, 96)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="244" height="478" rx="32" fill="#D1D1D6" stroke="#B8B8BE" stroke-width="1.8"/>
+    <rect x="5" y="5" width="234" height="468" rx="28" fill="#F7F7F5"/>
+    <circle cx="122" cy="19" r="4.5" fill="#1C1C1E"/>
+
+    <!-- Top Bar -->
+    <text x="20" y="46" fill="#1C1C1E" font-size="11">⚡</text>
+    <text x="122" y="46" text-anchor="middle" fill="#E86A33" font-size="10.5" font-weight="600">构图建议</text>
+    <text x="218" y="46" text-anchor="middle" fill="#1C1C1E" font-size="13">···</text>
+
+    <!-- 4:3 Viewfinder -->
+    <rect x="5" y="58" width="234" height="278" fill="#322F2C"/>
+    <circle cx="132" cy="154" r="22" fill="#E5E2DC" fill-opacity="0.82"/>
+    <path d="M98 242 C98 194, 166 194, 166 242 L166 300 L98 300 Z" fill="#D5D0C7" fill-opacity="0.72"/>
+    <!-- Crisp Warm Orange Brackets -->
+    <rect x="64" y="84" width="152" height="196" fill="none" stroke="#FFFFFF" stroke-opacity="0.45" stroke-width="1"/>
+    <path d="M64 98 L64 84 L78 84 M202 84 L216 84 L216 98 M64 266 L64 280 L78 280 M202 280 L216 280 L216 266" fill="none" stroke="#FFFFFF" stroke-width="2.2"/>
+    <!-- Light Frosted Advice Strip -->
+    <rect x="13" y="286" width="218" height="40" rx="12" fill="#FFFFFF" fill-opacity="0.92"/>
+    <text x="22" y="303" fill="#1A1A1A" font-size="10" font-weight="700">往右挪一点，画面更干净</text>
+    <text x="22" y="317" fill="#6E6E73" font-size="9">切 2x · 稍微压暗</text>
+    <rect x="164" y="294" width="58" height="24" rx="12" fill="#E86A33"/>
+    <text x="193" y="310" text-anchor="middle" fill="#FFFFFF" font-size="9.5" font-weight="700">按这样拍</text>
+
+    <!-- Focal Bar -->
+    <rect x="44" y="348" width="156" height="24" rx="12" fill="#EAEAE6"/>
+    <text x="64" y="364" text-anchor="middle" fill="#8E8E93" font-size="9.5">0.6</text>
+    <circle cx="102" cy="360" r="10" fill="#FFFFFF" stroke="#E86A33" stroke-width="1.2"/>
+    <text x="102" y="364" text-anchor="middle" fill="#1A1A1A" font-size="9.5" font-weight="700">1x</text>
+    <text x="142" y="364" text-anchor="middle" fill="#8E8E93" font-size="9.5">2</text>
+    <text x="180" y="364" text-anchor="middle" fill="#8E8E93" font-size="9.5">3</text>
+
+    <!-- Shutter Row (Clean Light Tactile Shutter) -->
+    <rect x="24" y="394" width="38" height="38" rx="10" fill="#EAEAE6"/>
+    <circle cx="122" cy="413" r="25" fill="none" stroke="#1A1A1A" stroke-width="2.5"/>
+    <circle cx="122" cy="413" r="20" fill="#1A1A1A"/>
+    <circle cx="200" cy="410" r="18" fill="#FFFFFF" stroke="#E86A33" stroke-width="1.2"/>
+    <circle cx="200" cy="410" r="3" fill="#E86A33"/>
+    <text x="200" y="440" text-anchor="middle" fill="#E86A33" font-size="9" font-weight="600">帮我构图</text>
+  </g>
+  <circle cx="932" cy="596" r="6" fill="#F7F7F5" stroke="#E86A33" stroke-width="2"/>
+  <text x="946" y="601" fill="#111111" font-size="13" font-weight="700">4. 日光极简白</text>
+  <text x="994" y="620" text-anchor="middle" fill="#6E6E73" font-size="11">雾白机身 + 暖橘点缀 · 户外强光清晰</text>
+</svg>

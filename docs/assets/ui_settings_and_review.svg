@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 720" width="820" height="720" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <linearGradient id="studioBg2" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F5F5F7"/>
+      <stop offset="100%" stop-color="#E8E8ED"/>
+    </linearGradient>
+    <filter id="deviceShadow2" x="-12%" y="-8%" width="124%" height="118%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#000000" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+
+  <rect width="820" height="720" fill="url(#studioBg2)" rx="20"/>
+  <text x="48" y="48" fill="#111111" font-size="21" font-weight="700" letter-spacing="-0.3">设置页与成片回看 · OriginOS 极简卡片风格</text>
+  <text x="48" y="72" fill="#6E6E73" font-size="13">所有技术术语收进二级设置 · 常用开关全用大白话 · 独立运行无需自建服务器</text>
+
+  <!-- ==================== SCREEN 4: 极简设置页（OriginOS 卡片风格） ==================== -->
+  <g transform="translate(80, 100)" filter="url(#deviceShadow2)">
+    <rect x="0" y="0" width="288" height="576" rx="38" fill="#1C1C1E" stroke="#3A3A3C" stroke-width="2"/>
+    <rect x="6" y="6" width="276" height="564" rx="33" fill="#0A0A0A"/>
+
+    <!-- Status Bar -->
+    <text x="24" y="29" fill="#FFFFFF" font-size="11" font-weight="600">13:25</text>
+    <circle cx="144" cy="24" r="5.5" fill="#141414" stroke="#262626" stroke-width="1"/>
+
+    <!-- Navigation Header -->
+    <text x="22" y="62" fill="#FFFFFF" font-size="16">‹</text>
+    <text x="42" y="62" fill="#FFFFFF" font-size="16" font-weight="600">相机设置</text>
+
+    <!-- Group 1: Everyday Helpers (Plain Chinese, zero jargon) -->
+    <text x="24" y="96" fill="#8E8E93" font-size="11">拍摄辅助（离线可用）</text>
+    <rect x="18" y="106" width="252" height="134" rx="18" fill="#1C1C1E"/>
+
+    <text x="34" y="135" fill="#FFFFFF" font-size="13">端平提醒</text>
+    <text x="34" y="150" fill="#8E8E93" font-size="10">手机拍歪时出现水平参考线</text>
+    <rect x="218" y="126" width="38" height="22" rx="11" fill="#F5B942"/>
+    <circle cx="245" cy="137" r="8.5" fill="#FFFFFF"/>
+
+    <line x1="34" y1="164" x2="256" y2="164" stroke="#2C2C2E" stroke-width="0.8"/>
+
+    <text x="34" y="187" fill="#FFFFFF" font-size="13">光线过亮/过暗提醒</text>
+    <text x="34" y="202" fill="#8E8E93" font-size="10">逆光或太暗时轻声提示调亮度</text>
+    <rect x="218" y="178" width="38" height="22" rx="11" fill="#F5B942"/>
+    <circle cx="245" cy="189" r="8.5" fill="#FFFFFF"/>
+
+    <line x1="34" y1="216" x2="256" y2="216" stroke="#2C2C2E" stroke-width="0.8"/>
+    <text x="34" y="233" fill="#FFFFFF" font-size="12.5">九宫格参考线</text>
+    <rect x="218" y="220" width="38" height="16" rx="8" fill="#F5B942"/>
+    <circle cx="248" cy="228" r="6" fill="#FFFFFF"/>
+
+    <!-- Group 2: Smart Framing Service (Tucked cleanly away) -->
+    <text x="24" y="268" fill="#8E8E93" font-size="11">智能构图服务（直连国内模型）</text>
+    <rect x="18" y="278" width="252" height="206" rx="18" fill="#1C1C1E"/>
+
+    <!-- Domestic Provider Segmented Control -->
+    <rect x="30" y="292" width="228" height="32" rx="10" fill="#111111"/>
+    <rect x="33" y="295" width="74" height="26" rx="8" fill="#2C2C2E"/>
+    <text x="70" y="312" text-anchor="middle" fill="#F5B942" font-size="11" font-weight="600">通义千问</text>
+    <text x="144" y="312" text-anchor="middle" fill="#8E8E93" font-size="11">豆包视觉</text>
+    <text x="218" y="312" text-anchor="middle" fill="#8E8E93" font-size="11">智谱</text>
+
+    <!-- API Key Field -->
+    <text x="34" y="346" fill="#A1A1AA" font-size="11">访问密钥（仅存于本机）</text>
+    <rect x="30" y="354" width="228" height="32" rx="10" fill="#111111" stroke="#2C2C2E" stroke-width="1"/>
+    <text x="42" y="374" fill="#E5E5EA" font-size="11.5">sk-••••••••••••••••8f2a</text>
+
+    <!-- Quiet Mode Toggle -->
+    <line x1="34" y1="402" x2="256" y2="402" stroke="#2C2C2E" stroke-width="0.8"/>
+    <text x="34" y="424" fill="#FFFFFF" font-size="12.5">省流模式（推荐）</text>
+    <text x="218" y="424" fill="#8E8E93" font-size="11">512px ›</text>
+
+    <!-- Quiet Usage Summary Line (Not screaming telemetry) -->
+    <line x1="34" y1="442" x2="256" y2="442" stroke="#2C2C2E" stroke-width="0.8"/>
+    <text x="34" y="465" fill="#8E8E93" font-size="11">本月已使用 42 次</text>
+    <text x="252" y="465" text-anchor="end" fill="#A1A1AA" font-size="11">约 ¥0.04</text>
+
+    <!-- Subtle Custom Endpoint Link -->
+    <text x="144" y="514" text-anchor="middle" fill="#636366" font-size="11">自定义接口与模型参数 ›</text>
+
+    <rect x="108" y="558" width="72" height="3.5" rx="2" fill="#FFFFFF" fill-opacity="0.35"/>
+  </g>
+  <text x="224" y="700" text-anchor="middle" fill="#1D1D1F" font-size="13.5" font-weight="600">4. 相机设置页（零术语 · 独立配置）</text>
+
+  <!-- ==================== SCREEN 5: 拍后回看页 ==================== -->
+  <g transform="translate(452, 100)" filter="url(#deviceShadow2)">
+    <rect x="0" y="0" width="288" height="576" rx="38" fill="#1C1C1E" stroke="#3A3A3C" stroke-width="2"/>
+    <rect x="6" y="6" width="276" height="564" rx="33" fill="#000000"/>
+
+    <!-- Status Bar -->
+    <text x="24" y="29" fill="#FFFFFF" font-size="11" font-weight="600">13:25</text>
+    <circle cx="144" cy="24" r="5.5" fill="#141414" stroke="#262626" stroke-width="1"/>
+
+    <!-- Top Back Bar -->
+    <text x="22" y="62" fill="#FFFFFF" font-size="16">‹</text>
+    <text x="42" y="62" fill="#FFFFFF" font-size="15" font-weight="600">刚刚拍的</text>
+    <text x="258" y="61" text-anchor="end" fill="#8E8E93" font-size="11">已存相册</text>
+
+    <!-- Clean 4:3 Captured Photo -->
+    <rect x="6" y="84" width="276" height="368" fill="#2A2724"/>
+    <rect x="198" y="92" width="84" height="200" rx="3" fill="#FFF7E0" fill-opacity="0.12"/>
+    <circle cx="144" cy="204" r="34" fill="#DFDCD7" fill-opacity="0.88"/>
+    <path d="M90 346 C90 272, 198 272, 198 346 L198 452 L90 452 Z" fill="#D0CBC3" fill-opacity="0.78"/>
+
+    <!-- Subtle Photo Info Line (Camera EXIF style) -->
+    <text x="144" y="480" text-anchor="middle" fill="#8E8E93" font-size="11">vivo X200 Pro mini · 46mm (2x) · 亮度微调</text>
+
+    <!-- Simple Two-Button Footer -->
+    <rect x="24" y="502" width="112" height="38" rx="19" fill="#1C1C1E"/>
+    <text x="80" y="525" text-anchor="middle" fill="#FFFFFF" font-size="12.5" font-weight="500">删除</text>
+
+    <rect x="152" y="502" width="112" height="38" rx="19" fill="#F5B942"/>
+    <text x="208" y="525" text-anchor="middle" fill="#111111" font-size="12.5" font-weight="700">继续拍</text>
+
+    <rect x="108" y="558" width="72" height="3.5" rx="2" fill="#FFFFFF" fill-opacity="0.35"/>
+  </g>
+  <text x="596" y="700" text-anchor="middle" fill="#1D1D1F" font-size="13.5" font-weight="600">5. 拍后回看（清爽原生相册体验）</text>
+</svg>

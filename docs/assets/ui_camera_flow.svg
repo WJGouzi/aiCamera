@@ -1,0 +1,244 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 760" width="1160" height="760" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <!-- Neutral editorial studio backdrop (zero AI blue-purple glow) -->
+    <linearGradient id="studioBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F5F5F7"/>
+      <stop offset="100%" stop-color="#E8E8ED"/>
+    </linearGradient>
+    <!-- Natural cafe window photo simulation -->
+    <linearGradient id="photoScene" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3A3632"/>
+      <stop offset="55%" stop-color="#2B2825"/>
+      <stop offset="100%" stop-color="#1C1A18"/>
+    </linearGradient>
+    <linearGradient id="sunBeam" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFF5D6" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#FFF5D6" stop-opacity="0.0"/>
+    </linearGradient>
+    <filter id="deviceShadow" x="-12%" y="-8%" width="124%" height="118%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#000000" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+
+  <!-- Clean Light Editorial Canvas -->
+  <rect width="1160" height="760" fill="url(#studioBg)" rx="20"/>
+
+  <!-- Header -->
+  <text x="48" y="48" fill="#111111" font-size="22" font-weight="700" letter-spacing="-0.3">aiCamera 拍摄界面原型 · vivo X200 Pro mini 专属适配</text>
+  <text x="48" y="72" fill="#6E6E73" font-size="13">6.31" 小直屏 (2640×1216 · 19.5:9) · 蔡司焦段 0.6x / 1x / 2x / 3x · 纯黑 OLED 去 AI 味 · 零术语大白话</text>
+
+  <!-- ==================== SCREEN 1: 日常拍照（极简原生感，离线可用） ==================== -->
+  <g transform="translate(52, 102)" filter="url(#deviceShadow)">
+    <!-- vivo X200 Pro mini Flat Metal Frame (6.31" 19.5:9 ratio: 288 x 612) -->
+    <rect x="0" y="0" width="288" height="612" rx="38" fill="#1C1C1E" stroke="#3A3A3C" stroke-width="2"/>
+    <!-- Pure OLED Black Screen -->
+    <rect x="6" y="6" width="276" height="600" rx="33" fill="#000000"/>
+
+    <!-- Status Bar + Center Punch-hole Camera -->
+    <text x="24" y="29" fill="#FFFFFF" font-size="11" font-weight="600">13:25</text>
+    <circle cx="144" cy="24" r="5.5" fill="#141414" stroke="#262626" stroke-width="1"/>
+    <text x="230" y="29" fill="#FFFFFF" font-size="10">5G</text>
+    <rect x="248" y="20" width="20" height="9" rx="2.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1"/>
+    <rect x="250" y="22" width="14" height="5" rx="1" fill="#FFFFFF"/>
+
+    <!-- Minimal Top Camera Bar (Only 3 quiet icons, zero tech badges) -->
+    <text x="26" y="60" fill="#FFFFFF" fill-opacity="0.85" font-size="14">⚡</text>
+    <text x="144" y="60" text-anchor="middle" fill="#FFFFFF" fill-opacity="0.7" font-size="12" font-weight="500">4:3</text>
+    <text x="254" y="60" text-anchor="middle" fill="#FFFFFF" fill-opacity="0.85" font-size="16" font-weight="700">···</text>
+
+    <!-- 4:3 Standard Photography Viewfinder (276 x 368) -->
+    <rect x="6" y="76" width="276" height="368" fill="url(#photoScene)"/>
+    <!-- Soft window light -->
+    <rect x="184" y="88" width="90" height="165" rx="3" fill="#FFF7E0" fill-opacity="0.16"/>
+    <polygon points="184,88 274,88 274,340 110,340" fill="url(#sunBeam)"/>
+    <!-- Clutter on left edge -->
+    <rect x="12" y="248" width="42" height="145" rx="3" fill="#141312" fill-opacity="0.8"/>
+    <text x="18" y="325" fill="#8E8E93" font-size="9">杂物</text>
+    <!-- Natural Subject (Coffee cup / Person sitting naturally) -->
+    <circle cx="152" cy="212" r="24" fill="#D6D3CE" fill-opacity="0.72"/>
+    <path d="M114 316 C114 260, 190 260, 190 316 L190 398 L114 398 Z" fill="#C7C2BA" fill-opacity="0.62"/>
+
+    <!-- Subtle Hairline Rule of Thirds -->
+    <line x1="98" y1="76" x2="98" y2="444" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="0.75"/>
+    <line x1="190" y1="76" x2="190" y2="444" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="0.75"/>
+    <line x1="6" y1="199" x2="282" y2="199" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="0.75"/>
+    <line x1="6" y1="321" x2="282" y2="321" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="0.75"/>
+
+    <!-- Quiet Top Light Hint (Plain Chinese, appears only when overexposed) -->
+    <rect x="68" y="90" width="152" height="24" rx="12" fill="#000000" fill-opacity="0.52"/>
+    <text x="144" y="106" text-anchor="middle" fill="#F5B942" font-size="10.5" font-weight="500">有点亮，建议压暗一点</text>
+
+    <!-- Ultra-thin Gyroscope Level Line (Only shows when tilted) -->
+    <line x1="112" y1="260" x2="176" y2="260" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="1"/>
+    <line x1="116" y1="256" x2="172" y2="264" stroke="#FFFFFF" stroke-width="1.5"/>
+
+    <!-- Bottom Pure Black Control Area (Single-hand Thumb Zone) -->
+    <!-- vivo X200 Pro mini ZEISS Focal Length Bar -->
+    <rect x="52" y="458" width="184" height="28" rx="14" fill="#1C1C1E"/>
+    <text x="72" y="476" text-anchor="middle" fill="#8E8E93" font-size="11" font-weight="500">0.6</text>
+    <circle cx="118" cy="472" r="12" fill="#2C2C2E" stroke="#F5B942" stroke-width="1.2"/>
+    <text x="118" y="476" text-anchor="middle" fill="#F5B942" font-size="11" font-weight="700">1x</text>
+    <text x="166" y="476" text-anchor="middle" fill="#8E8E93" font-size="11" font-weight="500">2</text>
+    <text x="212" y="476" text-anchor="middle" fill="#8E8E93" font-size="11" font-weight="500">3</text>
+
+    <!-- Main Action Row: Gallery | Classic Shutter | Native "构图" Button -->
+    <rect x="28" y="514" width="46" height="46" rx="12" fill="#1C1C1E" stroke="#3A3A3C" stroke-width="1"/>
+    <circle cx="51" cy="532" r="7" fill="#48484A"/>
+    <path d="M38 552 C38 542, 64 542, 64 552 Z" fill="#48484A"/>
+
+    <!-- Classic Tactile Shutter -->
+    <circle cx="144" cy="537" r="31" fill="none" stroke="#FFFFFF" stroke-width="3"/>
+    <circle cx="144" cy="537" r="25" fill="#FFFFFF"/>
+
+    <!-- Minimalist Framing Helper Button (No neon gradient, blends naturally) -->
+    <circle cx="236" cy="532" r="22" fill="#1C1C1E" stroke="#F5B942" stroke-opacity="0.85" stroke-width="1.2"/>
+    <!-- Clean Viewfinder Corners Icon -->
+    <path d="M227 528 L227 524 L231 524 M241 524 L245 524 L245 528 M227 536 L227 540 L231 540 M241 540 L245 540 L245 536" fill="none" stroke="#F5B942" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="236" cy="532" r="2" fill="#F5B942"/>
+    <text x="236" y="568" text-anchor="middle" fill="#F5B942" font-size="10.5" font-weight="500">帮我构图</text>
+
+    <!-- Android Gesture Bar -->
+    <rect x="108" y="594" width="72" height="3.5" rx="2" fill="#FFFFFF" fill-opacity="0.35"/>
+  </g>
+  <text x="196" y="738" text-anchor="middle" fill="#1D1D1F" font-size="13.5" font-weight="600">1. 日常取景（极简原生感 · 断网可用）</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="356" y1="410" x2="404" y2="410" stroke="#8E8E93" stroke-width="1.8"/>
+  <polygon points="404,405 414,410 404,415" fill="#8E8E93"/>
+  <text x="382" y="398" text-anchor="middle" fill="#6E6E73" font-size="11" font-weight="500">轻点构图</text>
+
+  <!-- ==================== SCREEN 2: 构图建议态（克制暖金框 + 极薄单行提示） ==================== -->
+  <g transform="translate(432, 102)" filter="url(#deviceShadow)">
+    <rect x="0" y="0" width="288" height="612" rx="38" fill="#1C1C1E" stroke="#3A3A3C" stroke-width="2"/>
+    <rect x="6" y="6" width="276" height="600" rx="33" fill="#000000"/>
+
+    <!-- Status Bar -->
+    <text x="24" y="29" fill="#FFFFFF" font-size="11" font-weight="600">13:25</text>
+    <circle cx="144" cy="24" r="5.5" fill="#141414" stroke="#262626" stroke-width="1"/>
+    <text x="230" y="29" fill="#FFFFFF" font-size="10">5G</text>
+    <rect x="248" y="20" width="20" height="9" rx="2.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1"/>
+    <rect x="250" y="22" width="14" height="5" rx="1" fill="#FFFFFF"/>
+
+    <!-- Minimal Top Bar -->
+    <text x="26" y="60" fill="#FFFFFF" fill-opacity="0.85" font-size="14">⚡</text>
+    <text x="144" y="60" text-anchor="middle" fill="#F5B942" font-size="12" font-weight="500">构图建议</text>
+    <text x="254" y="60" text-anchor="middle" fill="#FFFFFF" fill-opacity="0.85" font-size="16" font-weight="700">···</text>
+
+    <!-- 4:3 Viewfinder -->
+    <rect x="6" y="76" width="276" height="368" fill="url(#photoScene)"/>
+    <rect x="184" y="88" width="90" height="165" rx="3" fill="#FFF7E0" fill-opacity="0.16"/>
+    <polygon points="184,88 274,88 274,340 110,340" fill="url(#sunBeam)"/>
+    <rect x="12" y="248" width="42" height="145" rx="3" fill="#141312" fill-opacity="0.8"/>
+    <circle cx="152" cy="212" r="24" fill="#D6D3CE" fill-opacity="0.78"/>
+    <path d="M114 316 C114 260, 190 260, 190 316 L190 398 L114 398 Z" fill="#C7C2BA" fill-opacity="0.68"/>
+
+    <!-- Soft Mask Outside Recommended Framing Area (Clean photographic crop feel) -->
+    <rect x="6" y="76" width="74" height="368" fill="#000000" fill-opacity="0.48"/>
+    <rect x="80" y="76" width="184" height="34" fill="#000000" fill-opacity="0.48"/>
+    <rect x="264" y="76" width="18" height="368" fill="#000000" fill-opacity="0.48"/>
+    <rect x="80" y="356" width="184" height="88" fill="#000000" fill-opacity="0.48"/>
+
+    <!-- Minimalist Warm-Amber Corner Brackets (Leica/ZEISS feel) -->
+    <rect x="80" y="110" width="184" height="246" fill="none" stroke="#F5B942" stroke-opacity="0.4" stroke-width="1"/>
+    <path d="M80 128 L80 110 L98 110" fill="none" stroke="#F5B942" stroke-width="2.5" stroke-linecap="square"/>
+    <path d="M246 110 L264 110 L264 128" fill="none" stroke="#F5B942" stroke-width="2.5" stroke-linecap="square"/>
+    <path d="M80 338 L80 356 L98 356" fill="none" stroke="#F5B942" stroke-width="2.5" stroke-linecap="square"/>
+    <path d="M246 356 L264 356 L264 338" fill="none" stroke="#F5B942" stroke-width="2.5" stroke-linecap="square"/>
+
+    <!-- Subtle Focus Reticle on Subject -->
+    <rect x="137" y="197" width="30" height="30" rx="4" fill="none" stroke="#F5B942" stroke-opacity="0.9" stroke-width="1.2"/>
+
+    <!-- Whisper-Quiet Single-Row Glass Bar at Bottom of Viewfinder (Zero clutter, plain Chinese) -->
+    <rect x="14" y="380" width="260" height="54" rx="16" fill="#141414" fill-opacity="0.88" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="0.8"/>
+    <text x="26" y="402" fill="#FFFFFF" font-size="12" font-weight="600">往右挪一点，避开左侧杂物</text>
+    <text x="26" y="421" fill="#A1A1AA" font-size="10.5">推荐切 2x · 稍微压暗</text>
+
+    <!-- Single Clear Primary Pill CTA -->
+    <rect x="182" y="391" width="64" height="32" rx="16" fill="#F5B942"/>
+    <text x="214" y="411" text-anchor="middle" fill="#111111" font-size="12" font-weight="700">按这样拍</text>
+    <text x="259" y="411" text-anchor="middle" fill="#8E8E93" font-size="14">×</text>
+
+    <!-- Bottom Controls -->
+    <rect x="52" y="458" width="184" height="28" rx="14" fill="#1C1C1E"/>
+    <text x="72" y="476" text-anchor="middle" fill="#8E8E93" font-size="11">0.6</text>
+    <circle cx="118" cy="472" r="12" fill="#2C2C2E"/>
+    <text x="118" y="476" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="600">1x</text>
+    <text x="166" y="476" text-anchor="middle" fill="#F5B942" font-size="11" font-weight="700">2</text>
+    <text x="212" y="476" text-anchor="middle" fill="#8E8E93" font-size="11">3</text>
+
+    <rect x="28" y="514" width="46" height="46" rx="12" fill="#1C1C1E" stroke="#3A3A3C" stroke-width="1"/>
+    <circle cx="144" cy="537" r="31" fill="none" stroke="#FFFFFF" stroke-width="3"/>
+    <circle cx="144" cy="537" r="25" fill="#FFFFFF"/>
+
+    <circle cx="236" cy="532" r="22" fill="#2C2C2E"/>
+    <text x="236" y="536" text-anchor="middle" fill="#FFFFFF" font-size="13">↻</text>
+    <text x="236" y="568" text-anchor="middle" fill="#8E8E93" font-size="10.5">换一个</text>
+
+    <rect x="108" y="594" width="72" height="3.5" rx="2" fill="#FFFFFF" fill-opacity="0.35"/>
+  </g>
+  <text x="576" y="738" text-anchor="middle" fill="#1D1D1F" font-size="13.5" font-weight="600">2. 构图建议态（暖金取景框 + 一句大白话）</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="736" y1="410" x2="784" y2="410" stroke="#8E8E93" stroke-width="1.8"/>
+  <polygon points="784,405 794,410 784,415" fill="#8E8E93"/>
+  <text x="762" y="398" text-anchor="middle" fill="#6E6E73" font-size="11" font-weight="500">按这样拍</text>
+
+  <!-- ==================== SCREEN 3: 一键调好直接拍（纯净无遮挡） ==================== -->
+  <g transform="translate(812, 102)" filter="url(#deviceShadow)">
+    <rect x="0" y="0" width="288" height="612" rx="38" fill="#1C1C1E" stroke="#3A3A3C" stroke-width="2"/>
+    <rect x="6" y="6" width="276" height="600" rx="33" fill="#000000"/>
+
+    <!-- Status Bar -->
+    <text x="24" y="29" fill="#FFFFFF" font-size="11" font-weight="600">13:25</text>
+    <circle cx="144" cy="24" r="5.5" fill="#141414" stroke="#262626" stroke-width="1"/>
+    <text x="230" y="29" fill="#FFFFFF" font-size="10">5G</text>
+    <rect x="248" y="20" width="20" height="9" rx="2.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1"/>
+    <rect x="250" y="22" width="14" height="5" rx="1" fill="#FFFFFF"/>
+
+    <!-- Minimal Top Bar with Reset Option -->
+    <text x="26" y="60" fill="#FFFFFF" fill-opacity="0.85" font-size="14">⚡</text>
+    <rect x="108" y="45" width="72" height="22" rx="11" fill="#1C1C1E"/>
+    <text x="144" y="60" text-anchor="middle" fill="#D1D1D6" font-size="10.5">还原默认</text>
+    <text x="254" y="60" text-anchor="middle" fill="#FFFFFF" fill-opacity="0.85" font-size="16" font-weight="700">···</text>
+
+    <!-- 4:3 Zoomed 2x Clean Viewfinder -->
+    <rect x="6" y="76" width="276" height="368" fill="#2A2724"/>
+    <rect x="198" y="84" width="84" height="200" rx="3" fill="#FFF7E0" fill-opacity="0.12"/>
+    <circle cx="144" cy="196" r="34" fill="#DFDCD7" fill-opacity="0.86"/>
+    <path d="M90 338 C90 264, 198 264, 198 338 L198 444 L90 444 Z" fill="#D0CBC3" fill-opacity="0.76"/>
+
+    <!-- Hairline Grid -->
+    <line x1="98" y1="76" x2="98" y2="444" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="0.75"/>
+    <line x1="190" y1="76" x2="190" y2="444" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="0.75"/>
+    <line x1="6" y1="199" x2="282" y2="199" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="0.75"/>
+    <line x1="6" y1="321" x2="282" y2="321" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="0.75"/>
+
+    <!-- Level Snapped Warm Gold Hairline -->
+    <line x1="112" y1="260" x2="176" y2="260" stroke="#F5B942" stroke-width="1.8"/>
+
+    <!-- Auto-fading Toast -->
+    <rect x="74" y="90" width="140" height="24" rx="12" fill="#000000" fill-opacity="0.58"/>
+    <text x="144" y="106" text-anchor="middle" fill="#FFFFFF" font-size="10.5">已调好，直接拍就行</text>
+
+    <!-- Focal Length Bar (2x active in warm gold) -->
+    <rect x="52" y="458" width="184" height="28" rx="14" fill="#1C1C1E"/>
+    <text x="72" y="476" text-anchor="middle" fill="#8E8E93" font-size="11">0.6</text>
+    <text x="118" y="476" text-anchor="middle" fill="#8E8E93" font-size="11">1</text>
+    <circle cx="166" cy="472" r="12" fill="#2C2C2E" stroke="#F5B942" stroke-width="1.2"/>
+    <text x="166" y="476" text-anchor="middle" fill="#F5B942" font-size="11" font-weight="700">2x</text>
+    <text x="212" y="476" text-anchor="middle" fill="#8E8E93" font-size="11">3</text>
+
+    <!-- Bottom Controls -->
+    <rect x="28" y="514" width="46" height="46" rx="12" fill="#1C1C1E" stroke="#3A3A3C" stroke-width="1"/>
+    <circle cx="144" cy="537" r="31" fill="none" stroke="#F5B942" stroke-width="3"/>
+    <circle cx="144" cy="537" r="25" fill="#FFFFFF"/>
+
+    <circle cx="236" cy="532" r="22" fill="#1C1C1E" stroke="#3A3A3C" stroke-width="1.2"/>
+    <path d="M227 528 L227 524 L231 524 M241 524 L245 524 L245 528 M227 536 L227 540 L231 540 M241 540 L245 540 L245 536" fill="none" stroke="#FFFFFF" stroke-opacity="0.8" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="236" cy="532" r="2" fill="#FFFFFF" fill-opacity="0.8"/>
+    <text x="236" y="568" text-anchor="middle" fill="#8E8E93" font-size="10.5">帮我构图</text>
+
+    <rect x="108" y="594" width="72" height="3.5" rx="2" fill="#FFFFFF" fill-opacity="0.35"/>
+  </g>
+  <text x="956" y="738" text-anchor="middle" fill="#1D1D1F" font-size="13.5" font-weight="600">3. 一键调好（自动切 2x · 压暗 · 对焦）</text>
+</svg>
