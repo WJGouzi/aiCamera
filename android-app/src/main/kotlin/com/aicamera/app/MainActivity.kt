@@ -23,6 +23,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,22 +33,33 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.aicamera.app.lut.LutRepository
 import com.aicamera.app.storage.AppSettingsStore
 import com.aicamera.app.theme.AiCameraTheme
 import com.aicamera.app.theme.CameraThemes
 import com.aicamera.app.theme.LocalCameraTheme
 import com.aicamera.app.ui.CameraScreen
+import com.aicamera.app.ui.LutLibraryScreen
 import com.aicamera.app.ui.SettingsScreen
+
+private enum class AppScreen {
+    CAMERA,
+    SETTINGS,
+    LUT_LIBRARY
+}
 
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val settingsStore = AppSettingsStore(applicationContext)
+        val lutRepository = LutRepository(applicationContext)
 
         setContent {
             var settings by remember { mutableStateOf(settingsStore.load()) }
-            var showSettings by remember { mutableStateOf(false) }
+            var currentScreen by remember { mutableStateOf(AppScreen.CAMERA) }
+            var activeLutId by remember { mutableStateOf(lutRepository.getActiveStyleId()) }
+            var lutCatalogRevision by remember { mutableIntStateOf(0) }
             var hasCameraPermission by remember {
                 mutableStateOf(
                     ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
@@ -85,8 +97,8 @@ class MainActivity : ComponentActivity() {
 
             AiCameraTheme(themeId = settings.themeId) {
                 val theme = LocalCameraTheme.current
-                BackHandler(enabled = showSettings) {
-                    showSettings = false
+                BackHandler(enabled = currentScreen != AppScreen.CAMERA) {
+                    currentScreen = AppScreen.CAMERA
                 }
                 when {
                     !hasCameraPermission -> {
@@ -124,21 +136,46 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    showSettings -> {
+                    currentScreen == AppScreen.SETTINGS -> {
                         SettingsScreen(
                             settings = settings,
                             onUpdate = { next ->
                                 settings = next
                                 settingsStore.save(next)
                             },
-                            onBack = { showSettings = false }
+                            onBack = { currentScreen = AppScreen.CAMERA }
+                        )
+                    }
+
+                    currentScreen == AppScreen.LUT_LIBRARY -> {
+                        LutLibraryScreen(
+                            repository = lutRepository,
+                            activeStyleId = activeLutId,
+                            onSelectAndApply = { styleId ->
+                                activeLutId = styleId
+                                lutRepository.setActiveStyleId(styleId)
+                                lutCatalogRevision++
+                            },
+                            onStylesChanged = {
+                                activeLutId = lutRepository.getActiveStyleId()
+                                lutCatalogRevision++
+                            },
+                            onBack = { currentScreen = AppScreen.CAMERA }
                         )
                     }
 
                     else -> {
                         CameraScreen(
                             settings = settings,
-                            onOpenSettings = { showSettings = true },
+                            lutRepository = lutRepository,
+                            activeLutId = activeLutId,
+                            lutCatalogRevision = lutCatalogRevision,
+                            onActiveLutChanged = { nextId ->
+                                activeLutId = nextId
+                                lutRepository.setActiveStyleId(nextId)
+                            },
+                            onOpenLutLibrary = { currentScreen = AppScreen.LUT_LIBRARY },
+                            onOpenSettings = { currentScreen = AppScreen.SETTINGS },
                             onTokenUsed = { tokens ->
                                 settings = settingsStore.recordUsage(tokens)
                             }

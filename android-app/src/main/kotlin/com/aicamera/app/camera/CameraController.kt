@@ -9,18 +9,21 @@ import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import android.view.View
 import androidx.camera.core.AspectRatio
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.DisplayOrientedMeteringPointFactory
 import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
+import com.aicamera.app.lut.CubeLut
+import com.aicamera.app.lut.CubeLutProcessor
 import com.aicamera.app.offline.ExposureStats
 import com.aicamera.app.offline.YuvExposureAnalyzer
 import com.aicamera.core.model.NormalizedBox
@@ -36,7 +39,8 @@ import kotlin.math.roundToInt
 
 /**
  * CameraX 极简控制器：
- * 负责 4:3 预览、焦段切换（适配 vivo X200 Pro mini 0.6/1x/2x/3x）、曝光补偿、对焦测光与相册保存（支持按取景框裁切保存）。
+ * 负责 4:3 预览（OpenGL ES 3.0 3D LUT 管线）、焦段切换（适配 vivo X200 Pro mini 0.6/1x/2x/3x）、
+ * 曝光补偿、对焦测光与相册保存（支持按取景框裁切 + 3D LUT 成片映射保存）。
  */
 class CameraController(private val context: Context) {
 
@@ -57,7 +61,7 @@ class CameraController(private val context: Context) {
 
     fun bind(
         lifecycleOwner: LifecycleOwner,
-        previewView: PreviewView,
+        previewView: LutCameraPreviewView,
         onExposureStats: (ExposureStats) -> Unit,
         onZoomRangeReady: (Float, Float) -> Unit
     ) {
@@ -68,7 +72,7 @@ class CameraController(private val context: Context) {
             val preview = Preview.Builder()
                 .setTargetAspectRatio(AspectRatio.RATIO_4_3)
                 .build()
-                .also { it.surfaceProvider = previewView.surfaceProvider }
+                .also { it.setSurfaceProvider(previewView) }
 
             @Suppress("DEPRECATION")
             val capture = ImageCapture.Builder()
@@ -135,11 +139,19 @@ class CameraController(private val context: Context) {
         currentEvValue = targetIndex * step
     }
 
-    fun focusAtNormalized(previewView: PreviewView, normX: Float, normY: Float) {
+    fun focusAtNormalized(view: View, normX: Float, normY: Float) {
         val cam = camera ?: return
-        val x = normX.coerceIn(0.05f, 0.95f) * previewView.width
-        val y = normY.coerceIn(0.05f, 0.95f) * previewView.height
-        val point = previewView.meteringPointFactory.createPoint(x, y)
+        val display = view.display ?: return
+        if (view.width <= 0 || view.height <= 0) return
+        val x = normX.coerceIn(0.05f, 0.95f) * view.width
+        val y = normY.coerceIn(0.05f, 0.95f) * view.height
+        val factory = DisplayOrientedMeteringPointFactory(
+            display,
+            cam.cameraInfo,
+            view.width.toFloat(),
+            view.height.toFloat()
+        )
+        val point = factory.createPoint(x, y)
         val action = FocusMeteringAction.Builder(point)
             .setAutoCancelDuration(3, TimeUnit.SECONDS)
             .build()
@@ -152,9 +164,11 @@ class CameraController(private val context: Context) {
     }
 
     /**
-     * 必须在主线程调用（CameraX PreviewView.bitmap 要求主线程），用于快速抓取当前预览帧
+     * AI 构图抓帧：从 GL 离屏 FBO 抓取未套用 LUT 的原始预览帧（确保黑白/偏色 LUT 不影响构图与光影判断）
      */
-    fun captureBitmapOnMainThread(previewView: PreviewView): Bitmap? = previewView.bitmap
+    fun captureOriginalBitmapForAi(previewView: LutCameraPreviewView): Bitmap? {
+        return previewView.captureOriginalBitmap() ?: previewView.bitmap
+    }
 
     /**
      * 可在后台线程安全执行：将抓到的预览帧按当前握持朝向旋正后缩放压缩至 512px JPEG（约 25~40KB），用于低 Token 云端构图分析
@@ -196,6 +210,9 @@ class CameraController(private val context: Context) {
 
     fun takePhoto(
         cropBox: NormalizedBox? = null,
+        lut: CubeLut? = null,
+        lutIntensity: Float = 1.0f,
+        uiRotationDegrees: Float = 0f,
         onSaved: (Uri) -> Unit,
         onError: (String) -> Unit
     ) {
@@ -207,7 +224,9 @@ class CameraController(private val context: Context) {
         val name = "aiCamera_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.CHINA)
             .format(System.currentTimeMillis())
 
-        if (cropBox == null) {
+        val hasLut = lut != null && lutIntensity > 0.001f
+        val needsOrientationFix = uiRotationDegrees != 0f
+        if (cropBox == null && !hasLut && !needsOrientationFix) {
             val contentValues = buildMediaStoreValues(name)
             val outputOptions = ImageCapture.OutputFileOptions.Builder(
                 context.contentResolver,
@@ -231,7 +250,7 @@ class CameraController(private val context: Context) {
             return
         }
 
-        // 有推荐取景框时：先拍全幅临时图，按 EXIF 旋正并严格按取景框裁切后写入系统相册
+        // 有取景框裁切或开启 3D LUT 时：拍全幅临时图，旋正 + 裁切 + 套用 LUT 后写入系统相册（默认仅保存风格成片）
         val tempFile = File(context.cacheDir, "raw_${System.currentTimeMillis()}.jpg")
         val tempOptions = ImageCapture.OutputFileOptions.Builder(tempFile).build()
         capture.takePicture(
@@ -240,10 +259,17 @@ class CameraController(private val context: Context) {
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
                     try {
-                        val savedUri = cropAndSaveToGallery(tempFile, cropBox, name)
+                        val savedUri = processAndSaveToGallery(
+                            tempFile = tempFile,
+                            cropBox = cropBox,
+                            lut = if (hasLut) lut else null,
+                            lutIntensity = lutIntensity,
+                            uiRotationDegrees = uiRotationDegrees,
+                            displayName = name
+                        )
                         mainExecutor.execute { onSaved(savedUri) }
                     } catch (t: Throwable) {
-                        mainExecutor.execute { onError(t.message ?: "裁切保存失败") }
+                        mainExecutor.execute { onError(t.message ?: "处理保存失败") }
                     } finally {
                         tempFile.delete()
                     }
@@ -267,9 +293,12 @@ class CameraController(private val context: Context) {
         }
     }
 
-    private fun cropAndSaveToGallery(
+    private fun processAndSaveToGallery(
         tempFile: File,
-        cropBox: NormalizedBox,
+        cropBox: NormalizedBox?,
+        lut: CubeLut?,
+        lutIntensity: Float,
+        uiRotationDegrees: Float,
         displayName: String
     ): Uri {
         val orientation = ExifInterface(tempFile.absolutePath).getAttributeInt(
@@ -281,15 +310,41 @@ class CameraController(private val context: Context) {
         val upright = rotateIfNeeded(decoded, orientation)
 
         var cropped: Bitmap? = null
+        var graded: Bitmap? = null
+        var orientedFinal: Bitmap? = null
         try {
-            val w = upright.width
-            val h = upright.height
-            val left = (cropBox.x1 * w).roundToInt().coerceIn(0, max(0, w - 16))
-            val top = (cropBox.y1 * h).roundToInt().coerceIn(0, max(0, h - 16))
-            val right = (cropBox.x2 * w).roundToInt().coerceIn(left + 16, w)
-            val bottom = (cropBox.y2 * h).roundToInt().coerceIn(top + 16, h)
+            val afterCrop = if (cropBox != null) {
+                val w = upright.width
+                val h = upright.height
+                val left = (cropBox.x1 * w).roundToInt().coerceIn(0, max(0, w - 16))
+                val top = (cropBox.y1 * h).roundToInt().coerceIn(0, max(0, h - 16))
+                val right = (cropBox.x2 * w).roundToInt().coerceIn(left + 16, w)
+                val bottom = (cropBox.y2 * h).roundToInt().coerceIn(top + 16, h)
+                Bitmap.createBitmap(upright, left, top, right - left, bottom - top).also {
+                    cropped = it
+                }
+            } else {
+                upright
+            }
 
-            cropped = Bitmap.createBitmap(upright, left, top, right - left, bottom - top)
+            val afterLut = if (lut != null && lutIntensity > 0.001f) {
+                CubeLutProcessor.applyToBitmap(afterCrop, lut, lutIntensity).also {
+                    graded = it
+                }
+            } else {
+                afterCrop
+            }
+
+            // 横屏/倒置拍摄时按握持重力朝向旋正物理像素，保证竖屏查看相册与左下角预览缩略图均为正向
+            val finalBitmap = if (uiRotationDegrees != 0f) {
+                val matrix = Matrix().apply { postRotate(-uiRotationDegrees) }
+                Bitmap.createBitmap(
+                    afterLut, 0, 0, afterLut.width, afterLut.height, matrix, true
+                ).also { orientedFinal = it }
+            } else {
+                afterLut
+            }
+
             val resolver = context.contentResolver
             val uri = resolver.insert(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
@@ -298,7 +353,7 @@ class CameraController(private val context: Context) {
 
             try {
                 resolver.openOutputStream(uri)?.use { out ->
-                    if (!cropped.compress(Bitmap.CompressFormat.JPEG, 95, out)) {
+                    if (!finalBitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)) {
                         throw IllegalStateException("图片压缩写入失败")
                     }
                 } ?: throw IllegalStateException("无法打开相册输出流")
@@ -308,7 +363,11 @@ class CameraController(private val context: Context) {
                 throw t
             }
         } finally {
-            if (cropped != null && cropped !== upright) cropped.recycle()
+            if (orientedFinal != null && orientedFinal !== graded && orientedFinal !== cropped && orientedFinal !== upright) {
+                orientedFinal?.recycle()
+            }
+            if (graded != null && graded !== cropped && graded !== upright) graded?.recycle()
+            if (cropped != null && cropped !== upright) cropped?.recycle()
             if (upright !== decoded) decoded.recycle()
             if (!upright.isRecycled) upright.recycle()
         }

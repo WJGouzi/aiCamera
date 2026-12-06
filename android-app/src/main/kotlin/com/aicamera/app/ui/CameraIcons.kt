@@ -240,3 +240,113 @@ fun SmartFramingIcon(
         }
     }
 }
+
+/**
+ * 色彩风格（3D LUT）vivo 原生相机风格「魔法棒」矢量图标
+ */
+@Composable
+fun LutStyleIcon(
+    active: Boolean,
+    color: Color,
+    accentColor: Color,
+    modifier: Modifier = Modifier.size(22.dp)
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val mainColor = if (active) accentColor else color
+        val stroke = 1.8.dp.toPx()
+
+        // 斜向魔法棒身（左下 -> 右上）
+        drawLine(
+            color = mainColor,
+            start = Offset(w * 0.18f, h * 0.82f),
+            end = Offset(w * 0.66f, h * 0.34f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
+        )
+        // 棒头分隔细节线，突出魔法棒质感
+        drawLine(
+            color = mainColor.copy(alpha = 0.72f),
+            start = Offset(w * 0.49f, h * 0.41f),
+            end = Offset(w * 0.59f, h * 0.51f),
+            strokeWidth = 1.4.dp.toPx(),
+            cap = StrokeCap.Round
+        )
+
+        // 主 4 角星芒（棒尖右上方）
+        fun drawSparkle(cx: Float, cy: Float, radius: Float, sparkleColor: Color) {
+            val inner = radius * 0.28f
+            val path = Path().apply {
+                moveTo(cx, cy - radius)
+                lineTo(cx + inner, cy - inner)
+                lineTo(cx + radius, cy)
+                lineTo(cx + inner, cy + inner)
+                lineTo(cx, cy + radius)
+                lineTo(cx - inner, cy + inner)
+                lineTo(cx - radius, cy)
+                lineTo(cx - inner, cy - inner)
+                close()
+            }
+            drawPath(path = path, color = sparkleColor, style = Fill)
+        }
+
+        drawSparkle(w * 0.74f, h * 0.26f, w * 0.16f, mainColor)
+        drawSparkle(w * 0.42f, h * 0.22f, w * 0.085f, mainColor.copy(alpha = 0.88f))
+        drawSparkle(w * 0.80f, h * 0.56f, w * 0.075f, mainColor.copy(alpha = 0.82f))
+    }
+}
+
+/**
+ * 几何居中左返回箭头矢量图标（替代文字 "‹"，避免基线偏移不居中）
+ */
+@Composable
+fun BackArrowIcon(
+    color: Color,
+    modifier: Modifier = Modifier.size(20.dp)
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = 2.0.dp.toPx()
+        val path = Path().apply {
+            moveTo(w * 0.64f, h * 0.20f)
+            lineTo(w * 0.32f, h * 0.50f)
+            lineTo(w * 0.64f, h * 0.80f)
+        }
+        drawPath(
+            path = path,
+            color = color,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+}
+
+/**
+ * 几何居中加号矢量图标
+ */
+@Composable
+fun PlusIcon(
+    color: Color,
+    modifier: Modifier = Modifier.size(16.dp)
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = 1.8.dp.toPx()
+        drawLine(
+            color = color,
+            start = Offset(w * 0.22f, h * 0.50f),
+            end = Offset(w * 0.78f, h * 0.50f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = color,
+            start = Offset(w * 0.50f, h * 0.22f),
+            end = Offset(w * 0.50f, h * 0.78f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
+        )
+    }
+}
