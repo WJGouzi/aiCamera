@@ -9,7 +9,6 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.provider.MediaStore
-import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -27,6 +26,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,6 +86,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.aicamera.app.camera.CameraController
+import com.aicamera.app.camera.LutCameraPreviewView
+import com.aicamera.app.lut.CubeLut
+import com.aicamera.app.lut.LutRepository
+import com.aicamera.app.lut.LutStyleItem
 import com.aicamera.app.offline.DeviceMotionState
 import com.aicamera.app.offline.ExposureStats
 import com.aicamera.app.offline.FrameTracker
@@ -139,6 +143,11 @@ private enum class GuidancePhase {
 @Composable
 fun CameraScreen(
     settings: AppSettings,
+    lutRepository: LutRepository,
+    activeLutId: String?,
+    lutCatalogRevision: Int,
+    onActiveLutChanged: (String?) -> Unit,
+    onOpenLutLibrary: () -> Unit,
     onOpenSettings: () -> Unit,
     onTokenUsed: (Int) -> Unit
 ) {
@@ -149,7 +158,25 @@ fun CameraScreen(
     val scope = rememberCoroutineScope()
 
     val controller = remember { CameraController(context) }
-    var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
+    var previewViewRef by remember { mutableStateOf<LutCameraPreviewView?>(null) }
+
+    var isLutDrawerOpen by remember { mutableStateOf(false) }
+    var drawerStyles by remember(lutCatalogRevision) { mutableStateOf(lutRepository.loadDrawerStyles()) }
+    val activeStyleItem: LutStyleItem? = remember(drawerStyles, activeLutId, lutCatalogRevision) {
+        activeLutId?.let { id ->
+            drawerStyles.find { it.id == id } ?: lutRepository.loadAllStyles().find { it.id == id }
+        }
+    }
+    var activeLutIntensity by remember(activeStyleItem?.id) {
+        mutableFloatStateOf(activeStyleItem?.lastIntensity ?: 1.0f)
+    }
+    val activeCubeLut: CubeLut? = remember(activeStyleItem?.id, activeStyleItem?.assetOrFilePath) {
+        activeStyleItem?.let { lutRepository.loadCubeLut(it) }
+    }
+
+    LaunchedEffect(previewViewRef, activeCubeLut, activeLutIntensity) {
+        previewViewRef?.setLut(activeCubeLut, activeLutIntensity)
+    }
 
     var flashOn by remember { mutableStateOf(false) }
     var captureAspect by remember { mutableStateOf(CaptureAspect.RATIO_4_3) }
@@ -190,7 +217,7 @@ fun CameraScreen(
 
     val density = LocalDensity.current
     var topChromeBottomPx by remember { mutableIntStateOf(0) }
-    var bottomChromeTopPx by remember { mutableIntStateOf(0) }
+    var idleBottomChromeTopPx by remember { mutableIntStateOf(0) }
     var isZoomDialExpanded by remember { mutableStateOf(false) }
     var zoomInteractionTick by remember { mutableIntStateOf(0) }
 
@@ -428,8 +455,10 @@ fun CameraScreen(
             return
         }
         if (isAnalyzing) return
+        isLutDrawerOpen = false
         // 保留用户当前选择的画幅比例（4:3 / 1:1 / 16:9 / 全屏）
-        val rawBitmap = controller.captureBitmapOnMainThread(preview)
+        // 重要：AI 分析始终抓取未套用 LUT 的原始画面，避免偏色/黑白滤镜误导构图与光影判断
+        val rawBitmap = controller.captureOriginalBitmapForAi(preview)
         if (rawBitmap == null) {
             toastText = "画面尚未就绪，请重试"
             return
@@ -551,12 +580,17 @@ fun CameraScreen(
             .fillMaxSize()
             .background(theme.chromeBg)
     ) {
+        val screenWidthPx = with(density) { maxWidth.toPx() }
         val screenHeightPx = with(density) { maxHeight.toPx() }
         val fallbackTopPx = with(density) { 88.dp.roundToPx() }
         val fallbackBottomPx = (screenHeightPx - with(density) { 188.dp.toPx() }).roundToInt()
         val effectiveTopPx = if (topChromeBottomPx > 0) topChromeBottomPx else fallbackTopPx
-        val effectiveBottomPx = if (bottomChromeTopPx > effectiveTopPx) bottomChromeTopPx else fallbackBottomPx
+        val effectiveBottomPx = if (idleBottomChromeTopPx > effectiveTopPx) idleBottomChromeTopPx else fallbackBottomPx
         val middleCenterOffsetY = ((effectiveTopPx + effectiveBottomPx) * 0.5f - screenHeightPx * 0.5f).roundToInt()
+        // 固定 4:3 取景画面右下角坐标（任何画幅比例下位置保持不变）
+        val fourThreeCenterY = (effectiveTopPx + effectiveBottomPx) * 0.5f
+        val fourThreeHeightPx = screenWidthPx * (4f / 3f)
+        val fourThreeBottomY = (fourThreeCenterY + fourThreeHeightPx * 0.5f).coerceAtMost(effectiveBottomPx.toFloat())
 
         // 1. 底层自适应摄影取景窗（4:3 / 1:1 保持满宽，16:9 / 全屏 满宽沉浸无左右黑边）
         val viewfinderModifier = when (captureAspect) {
@@ -579,10 +613,9 @@ fun CameraScreen(
         ) {
             AndroidView(
                 factory = { ctx ->
-                    PreviewView(ctx).apply {
-                        scaleType = PreviewView.ScaleType.FILL_CENTER
-                        implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                    LutCameraPreviewView(ctx).apply {
                         previewViewRef = this
+                        setLut(activeCubeLut, activeLutIntensity)
                         controller.bind(
                             lifecycleOwner = lifecycleOwner,
                             previewView = this,
@@ -743,11 +776,18 @@ fun CameraScreen(
                 }
             }
 
-            // 2.2 中间提示与构图建议安全热区（支持双指捏合触发圆弧滚轮变焦）
+            // 2.2 中间提示与构图建议安全热区（支持双指捏合触发圆弧滚轮变焦、轻点收起风格弹窗）
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
+                    .pointerInput(isLutDrawerOpen) {
+                        detectTapGestures {
+                            if (isLutDrawerOpen) {
+                                isLutDrawerOpen = false
+                            }
+                        }
+                    }
                     .pointerInput(minZoom, maxZoom) {
                         detectTransformGestures { _, _, zoom, _ ->
                             if (abs(zoom - 1f) > 0.005f) {
@@ -779,6 +819,7 @@ fun CameraScreen(
                     isReadyToShoot -> "✓ 已精准到位，直接按快门"
                     liveDirectionHint != null -> liveDirectionHint
                     showFocusLabel -> "已锁定主体对焦"
+                    isLutDrawerOpen && activeStyleItem != null -> "${activeStyleItem.brand} · ${activeStyleItem.name} ${(activeLutIntensity * 100f).roundToInt()}%"
                     settings.enableExposureHint && currentAdvice == null -> exposureStats.plainHint
                     else -> null
                 }
@@ -959,35 +1000,68 @@ fun CameraScreen(
                     .fillMaxWidth()
                     .background(chromeBarBg)
                     .onGloballyPositioned { coords ->
-                        bottomChromeTopPx = coords.positionInRoot().y.roundToInt()
+                        if (!isLutDrawerOpen) {
+                            idleBottomChromeTopPx = coords.positionInRoot().y.roundToInt()
+                        }
                     }
                     .navigationBarsPadding()
                     .padding(horizontal = 24.dp, vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-            // vivo 原生风格半圆弧形滚轮焦段条（支持 0.6x ~ 100x 硬件全倍率平滑滑动）
-            VivoZoomControl(
-                currentZoom = currentZoom,
-                minZoom = minZoom,
-                maxZoom = maxZoom,
-                expanded = isZoomDialExpanded,
-                uiRotationDegrees = animatedUiRotation,
-                onExpandedChange = { isZoomDialExpanded = it },
-                onZoomChanged = { target ->
-                    currentZoom = controller.setZoomRatio(target)
-                },
-                onAnimateZoomTo = { target ->
-                    scope.launch {
-                        animateCameraTo(
-                            targetZoom = target,
-                            targetEv = controller.currentEvValue,
-                            durationMs = 420
-                        )
-                    }
-                },
-                onInteractionTick = { zoomInteractionTick++ }
-            )
+            // 展开风格弹窗时在快门上方平滑切换显示色彩风格抽屉，并临时隐藏变焦条
+            if (isLutDrawerOpen) {
+                LutStyleDrawer(
+                    styles = drawerStyles,
+                    activeStyleId = activeStyleItem?.id,
+                    activeIntensity = activeLutIntensity,
+                    repository = lutRepository,
+                    onSelectStyle = { style ->
+                        if (style == null) {
+                            onActiveLutChanged(null)
+                            activeLutIntensity = 1.0f
+                        } else {
+                            onActiveLutChanged(style.id)
+                            activeLutIntensity = style.lastIntensity
+                        }
+                    },
+                    onIntensityChanged = { value ->
+                        activeLutIntensity = value
+                        activeStyleItem?.let { item ->
+                            lutRepository.updateStyleIntensity(item.id, value)
+                            drawerStyles = lutRepository.loadDrawerStyles()
+                        }
+                    },
+                    onOpenLibrary = {
+                        isLutDrawerOpen = false
+                        onOpenLutLibrary()
+                    },
+                    onCollapse = { isLutDrawerOpen = false }
+                )
+            } else {
+                // vivo 原生风格半圆弧形滚轮焦段条（支持 0.6x ~ 100x 硬件全倍率平滑滑动）
+                VivoZoomControl(
+                    currentZoom = currentZoom,
+                    minZoom = minZoom,
+                    maxZoom = maxZoom,
+                    expanded = isZoomDialExpanded,
+                    uiRotationDegrees = animatedUiRotation,
+                    onExpandedChange = { isZoomDialExpanded = it },
+                    onZoomChanged = { target ->
+                        currentZoom = controller.setZoomRatio(target)
+                    },
+                    onAnimateZoomTo = { target ->
+                        scope.launch {
+                            animateCameraTo(
+                                targetZoom = target,
+                                targetEv = controller.currentEvValue,
+                                durationMs = 420
+                            )
+                        }
+                    },
+                    onInteractionTick = { zoomInteractionTick++ }
+                )
+            }
 
             // 底部三键：相册 | 经典快门 | 帮我构图
             Row(
@@ -1077,12 +1151,18 @@ fun CameraScreen(
                                 }
                                 controller.takePhoto(
                                     cropBox = effectiveCropBox,
+                                    lut = activeCubeLut,
+                                    lutIntensity = activeLutIntensity,
                                     onSaved = { uri ->
                                         lastSavedUri = uri
-                                        toastText = if (activeAdvice != null) {
-                                            "已按${captureAspect.label}构图框保存到相册"
-                                        } else {
-                                            "已保存到相册"
+                                        toastText = when {
+                                            activeAdvice != null && activeStyleItem != null ->
+                                                "已按${captureAspect.label}构图与${activeStyleItem.brand}风格保存"
+                                            activeAdvice != null ->
+                                                "已按${captureAspect.label}构图框保存到相册"
+                                            activeStyleItem != null ->
+                                                "已按「${activeStyleItem.brand} · ${activeStyleItem.name}」保存到相册"
+                                            else -> "已保存到相册"
                                         }
                                     },
                                     onError = { msg -> toastText = msg }
@@ -1151,6 +1231,48 @@ fun CameraScreen(
                     }
                 }
             }
+            }
+        }
+
+        // 3. 最高层级悬浮「色彩风格」入口：无论何种画幅，坐标永久固定在 4:3 取景窗右下角且不被手势层遮挡
+        if (!isLutDrawerOpen && currentAdvice == null) {
+            val isStyleActive = activeStyleItem != null
+            val btnSizeDp = 42.dp
+            val marginDp = 14.dp
+            val btnSizePx = with(density) { btnSizeDp.toPx() }
+            val marginPx = with(density) { marginDp.toPx() }
+            val topOffsetPx = (fourThreeBottomY - btnSizePx - marginPx).coerceAtLeast(effectiveTopPx.toFloat())
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset {
+                        IntOffset(
+                            x = -marginPx.roundToInt(),
+                            y = topOffsetPx.roundToInt()
+                        )
+                    }
+                    .size(btnSizeDp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.54f))
+                    .border(
+                        width = if (isStyleActive) 1.4.dp else 1.dp,
+                        color = if (isStyleActive) theme.accent else Color.White.copy(alpha = 0.36f),
+                        shape = CircleShape
+                    )
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        isLutDrawerOpen = true
+                    }
+            ) {
+                LutStyleIcon(
+                    active = isStyleActive,
+                    color = Color.White.copy(alpha = 0.92f),
+                    accentColor = theme.accent,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .rotate(animatedUiRotation)
+                )
             }
         }
     }
