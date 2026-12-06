@@ -5,11 +5,22 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
+import android.graphics.Rect
+import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraMetadata
+import android.hardware.camera2.CaptureRequest
+import android.hardware.camera2.CaptureResult
+import android.hardware.camera2.TotalCaptureResult
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.view.View
+import androidx.annotation.OptIn
+import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.Camera2Interop
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.AspectRatio
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
@@ -59,19 +70,46 @@ class CameraController(private val context: Context) {
     var currentEvValue: Float = 0.0f
         private set
 
+    @OptIn(ExperimentalCamera2Interop::class)
     fun bind(
         lifecycleOwner: LifecycleOwner,
         previewView: LutCameraPreviewView,
         onExposureStats: (ExposureStats) -> Unit,
-        onZoomRangeReady: (Float, Float) -> Unit
+        onZoomRangeReady: (Float, Float) -> Unit,
+        onFacesDetected: (List<NormalizedBox>) -> Unit = {}
     ) {
         val providerFuture = ProcessCameraProvider.getInstance(context)
         providerFuture.addListener({
             val provider = providerFuture.get()
+            var sensorActiveArray: Rect? = null
+            var sensorOrientation = 90
+            var lastFaceEmitMs = 0L
+
             @Suppress("DEPRECATION")
-            val preview = Preview.Builder()
+            val previewBuilder = Preview.Builder()
                 .setTargetAspectRatio(AspectRatio.RATIO_4_3)
-                .build()
+
+            // 端侧 0 Token / 0 GMS 硬件人脸检测先验
+            val ext = Camera2Interop.Extender(previewBuilder)
+            ext.setCaptureRequestOption(
+                CaptureRequest.STATISTICS_FACE_DETECT_MODE,
+                CameraMetadata.STATISTICS_FACE_DETECT_MODE_SIMPLE
+            )
+            ext.setSessionCaptureCallback(object : CameraCaptureSession.CaptureCallback() {
+                override fun onCaptureCompleted(
+                    session: CameraCaptureSession,
+                    request: CaptureRequest,
+                    result: TotalCaptureResult
+                ) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastFaceEmitMs < 300L) return
+                    lastFaceEmitMs = now
+                    val faces = extractNormalizedFaces(result, sensorActiveArray, sensorOrientation)
+                    onFacesDetected(faces)
+                }
+            })
+
+            val preview = previewBuilder.build()
                 .also { it.setSurfaceProvider(previewView) }
 
             @Suppress("DEPRECATION")
@@ -99,6 +137,15 @@ class CameraController(private val context: Context) {
                     analysis
                 )
                 camera = bound
+                runCatching {
+                    val cam2Info = Camera2CameraInfo.from(bound.cameraInfo)
+                    sensorActiveArray = cam2Info.getCameraCharacteristic(
+                        CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE
+                    )
+                    sensorOrientation = cam2Info.getCameraCharacteristic(
+                        CameraCharacteristics.SENSOR_ORIENTATION
+                    ) ?: 90
+                }
                 bound.cameraInfo.zoomState.observe(lifecycleOwner) { zoomState ->
                     minZoomRatio = zoomState.minZoomRatio
                     maxZoomRatio = zoomState.maxZoomRatio
@@ -107,6 +154,57 @@ class CameraController(private val context: Context) {
                 }
             }
         }, ContextCompat.getMainExecutor(context))
+    }
+
+    private fun extractNormalizedFaces(
+        result: TotalCaptureResult,
+        activeArray: Rect?,
+        sensorOrientation: Int
+    ): List<NormalizedBox> {
+        return runCatching {
+            val faces = result.get(CaptureResult.STATISTICS_FACES) ?: return emptyList()
+            if (faces.isEmpty()) return emptyList()
+            val cropRect = result.get(CaptureResult.SCALER_CROP_REGION) ?: activeArray ?: return emptyList()
+            val cw = cropRect.width().toFloat().coerceAtLeast(1f)
+            val ch = cropRect.height().toFloat().coerceAtLeast(1f)
+
+            faces.take(4).mapNotNull { face ->
+                val b = face.bounds
+                val sx1 = ((b.left - cropRect.left) / cw).coerceIn(0f, 1f)
+                val sy1 = ((b.top - cropRect.top) / ch).coerceIn(0f, 1f)
+                val sx2 = ((b.right - cropRect.left) / cw).coerceIn(0f, 1f)
+                val sy2 = ((b.bottom - cropRect.top) / ch).coerceIn(0f, 1f)
+                if (sx2 <= sx1 || sy2 <= sy1) return@mapNotNull null
+
+                // 将传感器坐标系映射到竖屏正向取景坐标系（后置摄像头通常 sensorOrientation = 90）
+                val portraitBox = when (sensorOrientation) {
+                    90 -> NormalizedBox(
+                        x1 = (1f - sy2).coerceIn(0f, 1f),
+                        y1 = sx1.coerceIn(0f, 1f),
+                        x2 = (1f - sy1).coerceIn(0f, 1f),
+                        y2 = sx2.coerceIn(0f, 1f)
+                    )
+                    270 -> NormalizedBox(
+                        x1 = sy1.coerceIn(0f, 1f),
+                        y1 = (1f - sx2).coerceIn(0f, 1f),
+                        x2 = sy2.coerceIn(0f, 1f),
+                        y2 = (1f - sx1).coerceIn(0f, 1f)
+                    )
+                    180 -> NormalizedBox(
+                        x1 = (1f - sx2).coerceIn(0f, 1f),
+                        y1 = (1f - sy2).coerceIn(0f, 1f),
+                        x2 = (1f - sx1).coerceIn(0f, 1f),
+                        y2 = (1f - sy1).coerceIn(0f, 1f)
+                    )
+                    else -> NormalizedBox(sx1, sy1, sx2, sy2)
+                }
+                if (portraitBox.x2 - portraitBox.x1 < 0.02f || portraitBox.y2 - portraitBox.y1 < 0.02f) {
+                    null
+                } else {
+                    portraitBox
+                }
+            }
+        }.getOrDefault(emptyList())
     }
 
     fun toggleFlash(): Boolean {

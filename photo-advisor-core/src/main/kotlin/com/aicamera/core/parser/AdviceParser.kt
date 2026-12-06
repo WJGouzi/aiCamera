@@ -1,5 +1,8 @@
 package com.aicamera.core.parser
 
+import com.aicamera.core.geometry.CompositionGeometryEngine
+import com.aicamera.core.model.CompositionPlan
+import com.aicamera.core.model.DistractorHint
 import com.aicamera.core.model.FrameMeta
 import com.aicamera.core.model.NormalizedBox
 import com.aicamera.core.model.NormalizedPoint
@@ -11,13 +14,48 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Serializable
+internal data class RawDistractorDto(
+    @SerialName("box") val box: List<Float>? = null,
+    @SerialName("label") val label: String? = null
+)
+
+@Serializable
+internal data class RawPlanDto(
+    @SerialName("rule") val rule: String? = null,
+    @SerialName("strategy") val strategy: String? = null,
+    @SerialName("crop_box") val cropBox: List<Float>? = null,
+    @SerialName("target_box") val targetBox: List<Float>? = null,
+    @SerialName("zoom_ratio") val zoomRatio: Float? = null,
+    @SerialName("ev_delta") val evDelta: Float? = null,
+    @SerialName("action_type") val actionType: String? = null,
+    @SerialName("move_hint") val moveHint: String? = null
+)
+
+@Serializable
+internal data class RawPlansBlockDto(
+    @SerialName("primary") val primary: RawPlanDto? = null,
+    @SerialName("alt") val alt: RawPlanDto? = null
+)
+
+@Serializable
 internal data class RawAdviceDto(
+    // v1 字段（兼容旧版模型返回与 A/B 对照）
     @SerialName("crop_box") val cropBox: List<Float>? = null,
     @SerialName("aspect_ratio") val aspectRatio: String? = null,
     @SerialName("zoom_ratio") val zoomRatio: Float? = null,
     @SerialName("ev_delta") val evDelta: Float? = null,
     @SerialName("focus_point") val focusPoint: List<Float>? = null,
-    @SerialName("move_hint") val moveHint: String? = null
+    @SerialName("move_hint") val moveHint: String? = null,
+    // v2 语义诊断与双方案字段
+    @SerialName("scene_type") val sceneType: String? = null,
+    @SerialName("subject_name") val subjectName: String? = null,
+    @SerialName("subject_box") val subjectBox: List<Float>? = null,
+    @SerialName("subject_facing") val subjectFacing: String? = null,
+    @SerialName("distractor") val distractor: RawDistractorDto? = null,
+    @SerialName("diagnosis") val diagnosis: String? = null,
+    @SerialName("lighting_tip") val lightingTip: String? = null,
+    @SerialName("recommended_lut") val recommendedLut: String? = null,
+    @SerialName("plans") val plans: RawPlansBlockDto? = null
 )
 
 object AdviceParser {
@@ -28,7 +66,7 @@ object AdviceParser {
     }
 
     /**
-     * 解析模型返回的原始文本，并做坐标归一化、焦段安全边界钳位与大白话翻译
+     * 解析模型返回的原始文本，自动适配 v2 语义几何算框与 v1 直出坐标格式
      */
     fun parse(
         rawContent: String,
@@ -45,10 +83,150 @@ object AdviceParser {
         } else {
             sanitizeAspectRatio(dto.aspectRatio)
         }
-        val safeViewfinderAspect = meta.viewfinderAspect.coerceIn(0.35f, 1.5f)
+        val displayAspectLabel = when {
+            aspectRatio == "9:16" -> "16:9"
+            meta.lockedAspectLabel == "4:3" -> "4:3"
+            else -> aspectRatio
+        }
+
+        // 若模型返回了 v2 结构（plans 或 subject_box），走端侧确定性摄影几何引擎算框
+        if (dto.plans?.primary != null || dto.subjectBox != null) {
+            return parseV2(
+                dto = dto,
+                rawCleanedJson = cleaned,
+                aspectRatio = aspectRatio,
+                displayAspectLabel = displayAspectLabel,
+                meta = meta,
+                usageTokens = usageTokens,
+                latencyMs = latencyMs,
+                modelUsed = modelUsed
+            )
+        }
+
+        return parseV1(
+            dto = dto,
+            rawCleanedJson = cleaned,
+            aspectRatio = aspectRatio,
+            displayAspectLabel = displayAspectLabel,
+            meta = meta,
+            usageTokens = usageTokens,
+            latencyMs = latencyMs,
+            modelUsed = modelUsed
+        )
+    }
+
+    private fun parseV2(
+        dto: RawAdviceDto,
+        rawCleanedJson: String,
+        aspectRatio: String,
+        displayAspectLabel: String,
+        meta: FrameMeta,
+        usageTokens: Int,
+        latencyMs: Long,
+        modelUsed: String
+    ): PhotoAdvice {
+        val subjectBox = sanitizeCropBox(dto.subjectBox ?: dto.cropBox)
+        val facing = dto.subjectFacing?.trim()?.lowercase().orEmpty().ifBlank { "center" }
+        val distractor = sanitizeDistractor(dto.distractor)
+        val lightingTip = dto.lightingTip?.trim()?.replace("\n", " ")?.take(12).orEmpty()
+
+        val primaryRaw = dto.plans?.primary
+        val primaryMove = mergeMoveAndLightingHint(
+            moveHint = primaryRaw?.moveHint ?: dto.moveHint,
+            lightingTip = lightingTip
+        )
+        val primaryPlan = CompositionGeometryEngine.buildPlan(
+            title = "经典",
+            rule = primaryRaw?.strategy ?: primaryRaw?.rule ?: "rule_of_thirds",
+            subjectBox = subjectBox,
+            subjectFacing = facing,
+            distractor = distractor,
+            requestedZoom = primaryRaw?.zoomRatio ?: dto.zoomRatio ?: meta.currentZoom,
+            requestedEv = primaryRaw?.evDelta ?: dto.evDelta ?: 0.0f,
+            rawMoveHint = primaryMove,
+            aspectRatio = aspectRatio,
+            meta = meta,
+            displayAspectLabel = displayAspectLabel,
+            requestedTargetBox = (primaryRaw?.cropBox ?: primaryRaw?.targetBox)?.let { sanitizeCropBox(it) },
+            actionType = primaryRaw?.actionType ?: "pan"
+        )
+
+        val altRaw = dto.plans?.alt
+        val altPlan = if (altRaw != null) {
+            val altRuleRaw = altRaw.strategy ?: altRaw.rule ?: "minimal_space"
+            val altLower = altRuleRaw.lowercase()
+            val isAltTelephoto = "tele" in altLower || "close" in altLower || "tight" in altLower
+            val defaultAltZoom = if (isAltTelephoto) {
+                maxOf(meta.currentZoom, primaryPlan.zoomRatio + 1.0f)
+            } else {
+                meta.currentZoom
+            }
+            val builtAlt = CompositionGeometryEngine.buildPlan(
+                title = "进阶",
+                rule = altRuleRaw,
+                subjectBox = subjectBox,
+                subjectFacing = facing,
+                distractor = distractor,
+                requestedZoom = altRaw.zoomRatio ?: defaultAltZoom,
+                requestedEv = altRaw.evDelta ?: primaryPlan.evDelta,
+                rawMoveHint = altRaw.moveHint ?: if (isAltTelephoto) "拉近焦段，精简背景层次" else "调整机位留白，突出氛围",
+                aspectRatio = aspectRatio,
+                meta = meta,
+                displayAspectLabel = displayAspectLabel,
+                requestedTargetBox = (altRaw.cropBox ?: altRaw.targetBox)?.let { sanitizeCropBox(it) },
+                actionType = altRaw.actionType ?: "pan"
+            )
+            if (isPlanDistinct(primaryPlan, builtAlt)) builtAlt else null
+        } else {
+            null
+        }
+
+        val safeDiagnosis = sanitizeDiagnosis(
+            raw = dto.diagnosis,
+            distractor = distractor,
+            meta = meta
+        )
+        val validLutId = sanitizeRecommendedLut(dto.recommendedLut, meta.installedLutTags)
+
+        return PhotoAdvice(
+            cropBox = primaryPlan.cropBox,
+            aspectRatio = primaryPlan.aspectRatio,
+            zoomRatio = primaryPlan.zoomRatio,
+            evDelta = primaryPlan.evDelta,
+            focusPoint = primaryPlan.focusPoint,
+            moveHint = primaryPlan.moveHint,
+            plainParamSummary = primaryPlan.plainParamSummary,
+            usageTokens = usageTokens,
+            latencyMs = latencyMs,
+            modelUsed = modelUsed,
+            sceneType = dto.sceneType?.trim()?.lowercase()?.ifBlank { "general" } ?: "general",
+            subjectName = dto.subjectName?.trim()?.take(8).orEmpty(),
+            diagnosis = safeDiagnosis,
+            lightingTip = lightingTip,
+            distractor = distractor,
+            recommendedLutId = validLutId,
+            primaryPlan = primaryPlan,
+            altPlan = altPlan,
+            targetPanX = primaryPlan.targetPanX,
+            targetPanY = primaryPlan.targetPanY,
+            actionType = primaryPlan.actionType,
+            debugRawJson = rawCleanedJson.take(1200)
+        )
+    }
+
+    private fun parseV1(
+        dto: RawAdviceDto,
+        rawCleanedJson: String,
+        aspectRatio: String,
+        displayAspectLabel: String,
+        meta: FrameMeta,
+        usageTokens: Int,
+        latencyMs: Long,
+        modelUsed: String
+    ): PhotoAdvice {
+        val safeViewfinderAspect = meta.viewfinderAspect.coerceIn(0.35f, 2.5f)
         val zoomRatio = sanitizeZoom(dto.zoomRatio ?: meta.currentZoom, meta)
         val rawCropBox = sanitizeCropBox(dto.cropBox)
-        // 避免“硬件已经放大 + 裁切框又很小”造成双重裁切、截断主体头部
         val antiDoubleCropBox = if (zoomRatio > meta.currentZoom + 0.15f) {
             expandBoxMinimum(rawCropBox, minSpan = 0.84f)
         } else {
@@ -62,11 +240,6 @@ object AdviceParser {
         val evDelta = sanitizeEv(dto.evDelta ?: 0.0f)
         val focusPoint = sanitizeFocusPoint(dto.focusPoint, cropBox)
         val moveHint = sanitizeMoveHint(dto.moveHint)
-        val displayAspectLabel = when {
-            aspectRatio == "9:16" -> "16:9"
-            meta.lockedAspectLabel == "4:3" -> "4:3"
-            else -> aspectRatio
-        }
         val plainSummary = buildPlainParamSummary(
             currentZoom = meta.currentZoom,
             targetZoom = zoomRatio,
@@ -84,8 +257,65 @@ object AdviceParser {
             plainParamSummary = plainSummary,
             usageTokens = usageTokens,
             latencyMs = latencyMs,
-            modelUsed = modelUsed
+            modelUsed = modelUsed,
+            debugRawJson = rawCleanedJson.take(1200)
         )
+    }
+
+    private fun isPlanDistinct(primary: CompositionPlan, alt: CompositionPlan): Boolean {
+        val zoomDiff = abs(primary.zoomRatio - alt.zoomRatio)
+        val pCx = (primary.cropBox.x1 + primary.cropBox.x2) * 0.5f
+        val aCx = (alt.cropBox.x1 + alt.cropBox.x2) * 0.5f
+        val centerDiff = abs(pCx - aCx)
+        val panDiff = kotlin.math.hypot(
+            (primary.targetPanX - alt.targetPanX).toDouble(),
+            (primary.targetPanY - alt.targetPanY).toDouble()
+        )
+        val spanDiff = abs((primary.cropBox.x2 - primary.cropBox.x1) - (alt.cropBox.x2 - alt.cropBox.x1))
+        return zoomDiff >= 0.35f || centerDiff >= 0.08f || panDiff >= 0.08 || spanDiff >= 0.10f || primary.moveHint != alt.moveHint
+    }
+
+    private fun mergeMoveAndLightingHint(moveHint: String?, lightingTip: String): String {
+        val cleanMove = sanitizeMoveHint(moveHint)
+        if (lightingTip.isBlank() || lightingTip in cleanMove) return cleanMove
+        val combined = "$cleanMove，$lightingTip"
+        return if (combined.length <= 22) combined else cleanMove
+    }
+
+    private fun sanitizeDistractor(raw: RawDistractorDto?): DistractorHint? {
+        if (raw == null || raw.box == null || raw.box.size < 4) return null
+        val box = sanitizeCropBox(raw.box)
+        val label = raw.label?.trim()?.replace("\n", "")?.take(8).orEmpty()
+            .ifBlank { "边缘杂物" }
+        return DistractorHint(box = box, label = label)
+    }
+
+    private fun sanitizeDiagnosis(
+        raw: String?,
+        distractor: DistractorHint?,
+        meta: FrameMeta
+    ): String {
+        val cleaned = raw?.trim()?.replace("\n", " ")?.take(16).orEmpty()
+        if (cleaned.isNotBlank()) return cleaned
+        return when {
+            distractor != null -> "避开${distractor.label}"
+            meta.lightingSummary.isNotBlank() && meta.lightingSummary != "光比均衡" -> meta.lightingSummary
+            else -> "突出主体层次"
+        }
+    }
+
+    private fun sanitizeRecommendedLut(rawLut: String?, installedLutTags: List<String>): String? {
+        val candidate = rawLut?.trim()?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            ?: return null
+        val allowedIds = installedLutTags.mapNotNull { tag ->
+            tag.substringBefore(':').trim().takeIf { it.isNotBlank() }
+        }.toSet()
+        if (allowedIds.isEmpty()) return null
+        if (candidate in allowedIds) return candidate
+        // 兼容模型偶尔返回 "id:名称" 或风格名称
+        val prefixId = candidate.substringBefore(':').trim()
+        if (prefixId in allowedIds) return prefixId
+        return installedLutTags.firstOrNull { candidate in it }?.substringBefore(':')?.trim()
     }
 
     internal fun extractJsonObject(raw: String): String {
@@ -106,7 +336,6 @@ object AdviceParser {
         if (raw == null || raw.size < 4) {
             return NormalizedBox(0.12f, 0.12f, 0.88f, 0.88f)
         }
-        // 兼容部分模型输出 0~1000 坐标系的情况，自动归一化回 0~1
         val needsScale1000 = raw.any { it > 1.5f }
         val scale = if (needsScale1000) 1000f else 1f
         val x1 = (raw[0] / scale).coerceIn(0.0f, 0.9f)
@@ -128,13 +357,12 @@ object AdviceParser {
         }
     }
 
-    /**
-     * 在 3:4 竖屏取景窗中按目标宽高比（width / height）规整裁切框，保证所见即所得
-     */
     internal fun enforceAspectRatioOnBox(
         box: NormalizedBox,
         aspectRatio: String,
-        viewfinderAspect: Float = 0.75f
+        viewfinderAspect: Float = 0.75f,
+        minSpanFloor: Float = 0.65f,
+        maxSpanCap: Float = 0.96f
     ): NormalizedBox {
         val targetAspect = when (aspectRatio) {
             "3:4" -> 3f / 4f
@@ -151,27 +379,23 @@ object AdviceParser {
         val rawW = (box.x2 - box.x1).coerceAtLeast(0.2f)
         val rawH = (box.y2 - box.y1).coerceAtLeast(0.2f)
 
-        // 归一化坐标系下：(normW * viewfinderW) / (normH * viewfinderH) == targetAspect
-        // => normW / normH == targetAspect / viewfinderAspect
         val normRatio = targetAspect / viewfinderAspect
 
-        // 必须取能完整包住 AI 建议区域的外接框，绝不为了凑比例而缩小高度砍掉主体头部或底部
         var normW = maxOf(rawW, rawH * normRatio)
         var normH = normW / normRatio
 
-        // 若整体框过小（< 0.65），适度等比放大以留出合理构图呼吸空间
-        val maxScale = minOf(0.92f / normW, 0.92f / normH)
-        val minWantedScale = maxOf(0.65f / normW, 0.65f / normH)
+        val safeMaxSpan = maxSpanCap.coerceIn(0.45f, 0.96f)
+        val maxScale = minOf(safeMaxSpan / normW, safeMaxSpan / normH)
+        val minWantedScale = maxOf(minSpanFloor / normW, minSpanFloor / normH)
         if (minWantedScale > 1f) {
             val grow = minOf(minWantedScale, maxScale).coerceAtLeast(1f)
             normW *= grow
             normH *= grow
         }
 
-        // 等比钳位在 [0.12, 0.96] 内，严格保持 normW / normH == normRatio 不变形
-        val fitScale = minOf(1f, 0.96f / normW, 0.96f / normH)
-        val clampedW = (normW * fitScale).coerceIn(0.12f, 0.96f)
-        val clampedH = (normH * fitScale).coerceIn(0.12f, 0.96f)
+        val fitScale = minOf(1f, safeMaxSpan / normW, safeMaxSpan / normH)
+        val clampedW = (normW * fitScale).coerceIn(0.12f, safeMaxSpan)
+        val clampedH = (normH * fitScale).coerceIn(0.12f, safeMaxSpan)
         val safeCx = cx.coerceIn(clampedW / 2f + 0.02f, 0.98f - clampedW / 2f)
         val safeCy = cy.coerceIn(clampedH / 2f + 0.02f, 0.98f - clampedH / 2f)
 
@@ -200,8 +424,7 @@ object AdviceParser {
 
     internal fun sanitizeZoom(rawZoom: Float, meta: FrameMeta): Float {
         val clamped = rawZoom.coerceIn(meta.minZoom, meta.maxZoom)
-        // 贴近 vivo X200 Pro mini 常用焦段时轻微吸附，交互更顺手
-        val preferredSteps = listOf(0.6f, 1.0f, 2.0f, 3.0f)
+        val preferredSteps = listOf(0.6f, 1.0f, 1.5f, 2.0f, 3.0f)
         for (step in preferredSteps) {
             if (step in meta.minZoom..meta.maxZoom && abs(clamped - step) <= 0.15f) {
                 return step
@@ -230,13 +453,10 @@ object AdviceParser {
     }
 
     internal fun sanitizeMoveHint(raw: String?): String {
-        val clean = raw?.trim()?.replace("\n", " ")?.take(20).orEmpty()
+        val clean = raw?.trim()?.replace("\n", " ")?.take(22).orEmpty()
         return clean.ifBlank { "微调取景范围，突出主体" }
     }
 
-    /**
-     * 零学习成本大白话翻译：界面不展示 EV 数值，只展示直觉描述
-     */
     internal fun buildPlainParamSummary(
         currentZoom: Float,
         targetZoom: Float,

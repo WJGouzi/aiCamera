@@ -18,7 +18,7 @@ private data class ChatRequest(
     val model: String,
     val messages: List<ChatMessage>,
     val temperature: Double = 0.2,
-    @SerialName("max_tokens") val maxTokens: Int = 256,
+    @SerialName("max_tokens") val maxTokens: Int = 560,
     @SerialName("enable_thinking") val enableThinking: Boolean? = null
 )
 

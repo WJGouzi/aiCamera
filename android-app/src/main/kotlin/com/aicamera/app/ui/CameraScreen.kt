@@ -9,6 +9,7 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
 import android.provider.MediaStore
+import android.util.Log
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -104,6 +105,7 @@ import com.aicamera.core.model.NormalizedBox
 import com.aicamera.core.model.NormalizedPoint
 import com.aicamera.core.model.PhotoAdvice
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -199,18 +201,29 @@ fun CameraScreen(
     var guidancePhase by remember { mutableStateOf(GuidancePhase.IDLE) }
     var didAlignToCenter by remember { mutableStateOf(false) }
     var refLuma by remember { mutableStateOf<LumaFrame?>(null) }
+    var refAnchorYaw by remember { mutableFloatStateOf(0f) }
+    var refAnchorPitch by remember { mutableFloatStateOf(0f) }
     var readyRefLuma by remember { mutableStateOf<LumaFrame?>(null) }
     var readyAnchorYaw by remember { mutableFloatStateOf(0f) }
     var readyAnchorPitch by remember { mutableFloatStateOf(0f) }
     var refZoom by remember { mutableFloatStateOf(1.0f) }
     var trackResult by remember { mutableStateOf(TrackResult(0f, 0f, 1f, reliable = true)) }
     var exposureStats by remember { mutableStateOf(ExposureStats()) }
+    var guidanceTransitionJob by remember { mutableStateOf<Job?>(null) }
 
     var isAnalyzing by remember { mutableStateOf(false) }
     var isAutoAdjusting by remember { mutableStateOf(false) }
     var showEvIndicator by remember { mutableStateOf(false) }
     var showFocusLabel by remember { mutableStateOf(false) }
     var currentAdvice by remember { mutableStateOf<PhotoAdvice?>(null) }
+    var selectedPlanIndex by remember { mutableIntStateOf(0) }
+    var readyAlignedLatched by remember { mutableStateOf(true) }
+    var didVibrateForCurrentPlan by remember { mutableStateOf(false) }
+    var lastLoggedTransition by remember { mutableStateOf("") }
+    var lutIdBeforeAiTryOn by remember { mutableStateOf<String?>(null) }
+    var hasTriedAiLut by remember { mutableStateOf(false) }
+    var detectedFaces by remember { mutableStateOf<List<NormalizedBox>>(emptyList()) }
+    var adviceSessionTick by remember { mutableIntStateOf(0) }
     var toastText by remember { mutableStateOf<String?>(null) }
     var lastSavedUri by remember { mutableStateOf<Uri?>(null) }
     var lastThumbBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -254,18 +267,35 @@ fun CameraScreen(
 
     val yawDrift = abs(LevelSensorMonitor.normalizeAngleDelta(motionState.yawDegrees - readyAnchorYaw))
     val pitchDrift = abs(motionState.pitchDegrees - readyAnchorPitch)
-    val isAngleDrifted = guidancePhase == GuidancePhase.READY && (yawDrift > 14f || pitchDrift > 14f)
+    val isAngleDrifted = guidancePhase == GuidancePhase.READY && (yawDrift > 9f || pitchDrift > 9f)
+
+    val alignYawDrift = abs(LevelSensorMonitor.normalizeAngleDelta(motionState.yawDegrees - refAnchorYaw))
+    val alignPitchDrift = abs(motionState.pitchDegrees - refAnchorPitch)
+    val isAlignAngleDrifted = guidancePhase == GuidancePhase.ALIGNING && (alignYawDrift > 22f || alignPitchDrift > 22f)
 
     val isSubjectLost = when (guidancePhase) {
-        GuidancePhase.ALIGNING -> !trackResult.reliable
-        GuidancePhase.READY -> readyRefLuma != null && (!trackResult.reliable || trackResult.score < 0.50f || isAngleDrifted)
+        GuidancePhase.ALIGNING -> !trackResult.reliable || trackResult.score < 0.60f || isAlignAngleDrifted
+        GuidancePhase.READY -> readyRefLuma != null && (!trackResult.reliable || trackResult.score < 0.62f || isAngleDrifted)
         else -> false
     }
 
     val isAimAligned = when (guidancePhase) {
-        GuidancePhase.ALIGNING -> trackResult.reliable && remainingDist <= 0.045f
-        GuidancePhase.READY -> readyRefLuma != null && !isSubjectLost && remainingDist <= 0.075f
+        GuidancePhase.ALIGNING -> !isSubjectLost && remainingDist <= 0.038f
+        GuidancePhase.READY -> readyRefLuma != null && !isSubjectLost && readyAlignedLatched
         else -> false
+    }
+
+    // READY 阶段施密特迟滞门限：进入稳定后需明显偏离(>0.095)才退出，回移到(<=0.050)才重新锁定，消除边界闪烁
+    LaunchedEffect(guidancePhase, remainingDist, isSubjectLost) {
+        if (guidancePhase != GuidancePhase.READY) {
+            readyAlignedLatched = true
+        } else if (isSubjectLost) {
+            readyAlignedLatched = false
+        } else if (readyAlignedLatched && remainingDist > 0.095f) {
+            readyAlignedLatched = false
+        } else if (!readyAlignedLatched && remainingDist <= 0.050f) {
+            readyAlignedLatched = true
+        }
     }
     val needsMovementGuide = currentAdvice != null &&
         (guidancePhase == GuidancePhase.ALIGNING || (guidancePhase == GuidancePhase.READY && !isAimAligned))
@@ -364,22 +394,30 @@ fun CameraScreen(
         onDispose { controller.release() }
     }
 
-    suspend fun enterReadyWithBaseline() {
-        delay(150L)
-        val bmp = previewViewRef?.bitmap
-        readyRefLuma = if (bmp != null) {
-            withContext(Dispatchers.Default) {
-                val frame = FrameTracker.toLuma(bmp)
+    suspend fun captureTrackerLuma(expectedHeight: Int? = null): LumaFrame? {
+        val pv = previewViewRef ?: return null
+        return withContext(Dispatchers.Default) {
+            val bmp = pv.captureOriginalBitmap(maxEdgePx = 160) ?: pv.bitmap ?: return@withContext null
+            try {
+                FrameTracker.toLuma(bmp, targetHeight = expectedHeight)
+            } finally {
                 bmp.recycle()
-                frame
             }
-        } else {
-            null
         }
+    }
+
+    suspend fun enterReadyWithBaseline(reason: String = "settled") {
+        // 留足 350ms 等待硬件光学变焦与 AE 曝光彻底收敛，再采集 READY 基准帧防止静止机位误判漂移
+        delay(350L)
+        val luma = captureTrackerLuma()
+        readyRefLuma = luma
         readyAnchorYaw = motionState.yawDegrees
         readyAnchorPitch = motionState.pitchDegrees
         trackResult = TrackResult(0f, 0f, 1f, reliable = true)
         guidancePhase = GuidancePhase.READY
+        val msg = "enterReady[$reason]: hasReadyRef=${luma != null}, zoom=${controller.currentZoomRatio}, ev=${controller.currentEvValue}, steady=${motionState.isSteady}, tiltOk=$isTiltAcceptable"
+        Log.i("aiCamera", msg)
+        appendAiTrace(context, msg)
     }
 
     // 实时视觉跟踪（ALIGNING 跟踪对位，READY 持续防漂移监测）
@@ -392,38 +430,57 @@ fun CameraScreen(
         if (currentAdvice == null) return@LaunchedEffect
         while ((guidancePhase == GuidancePhase.ALIGNING || guidancePhase == GuidancePhase.READY) && currentAdvice != null) {
             delay(120L)
-            val bmp = previewViewRef?.bitmap ?: continue
+            val cur = captureTrackerLuma(expectedHeight = activeRef.height) ?: continue
             val nextTrack = withContext(Dispatchers.Default) {
-                val cur = FrameTracker.toLuma(bmp)
-                bmp.recycle()
                 FrameTracker.estimateShift(activeRef, cur, trackResult)
             }
             trackResult = nextTrack
         }
     }
 
-    // 阶段 1 -> 阶段 2 自动接力：主体对齐且稳住端平后，再平滑变焦至推荐倍率并采集成片参考帧
+    // 阶段 1 -> 阶段 2 自动接力：要求对准圆环并持续稳住 350ms，避免单帧量化抖动误触发到位；随后用独立 Job 执行变焦
     LaunchedEffect(guidancePhase, isAimAligned, motionState.isSteady, isTiltAcceptable) {
         if (guidancePhase == GuidancePhase.ALIGNING && isAimAligned && motionState.isSteady && isTiltAcceptable) {
-            val advice = currentAdvice ?: return@LaunchedEffect
-            didAlignToCenter = true
-            if (abs(advice.zoomRatio - controller.currentZoomRatio) >= 0.15f) {
-                guidancePhase = GuidancePhase.ZOOMING
-                isAutoAdjusting = true
-                animateCameraTo(
-                    targetZoom = advice.zoomRatio,
-                    targetEv = advice.evDelta,
-                    durationMs = 1000
-                )
-                isAutoAdjusting = false
+            delay(350L)
+            if (!(guidancePhase == GuidancePhase.ALIGNING && isAimAligned && motionState.isSteady && isTiltAcceptable)) {
+                return@LaunchedEffect
             }
-            enterReadyWithBaseline()
+            val advice = currentAdvice ?: return@LaunchedEffect
+            val handoffMsg = "ALIGNING -> ZOOMING/READY: plan=$selectedPlanIndex, targetZoom=${advice.zoomRatio}, curZoom=${controller.currentZoomRatio}, track=(${trackResult.shiftX},${trackResult.shiftY},score=${trackResult.score}), alignDrift=(yaw=${"%.1f".format(alignYawDrift)},pitch=${"%.1f".format(alignPitchDrift)})"
+            Log.i("aiCamera", handoffMsg)
+            appendAiTrace(context, handoffMsg)
+            didAlignToCenter = true
+            guidanceTransitionJob?.cancel()
+            guidancePhase = GuidancePhase.ZOOMING
+            guidanceTransitionJob = scope.launch {
+                isAutoAdjusting = true
+                try {
+                    if (abs(advice.zoomRatio - controller.currentZoomRatio) >= 0.15f) {
+                        animateCameraTo(
+                            targetZoom = advice.zoomRatio,
+                            targetEv = advice.evDelta,
+                            durationMs = 1000
+                        )
+                    }
+                    enterReadyWithBaseline(reason = "align_handoff")
+                } finally {
+                    isAutoAdjusting = false
+                }
+            }
         }
     }
 
-    // 落位稳住时给轻震动提示可直接按快门
-    LaunchedEffect(isReadyToShoot) {
-        if (isReadyToShoot) {
+    // 落位稳住时给单次轻震动提示可直接按快门，并只在状态变化时记录日志
+    LaunchedEffect(isReadyToShoot, guidancePhase, isAimAligned, motionState.isSteady, isTiltAcceptable, readyRefLuma) {
+        val stateSig = "$selectedPlanIndex|$guidancePhase|$isReadyToShoot|$isAimAligned|${motionState.isSteady}|$isTiltAcceptable|${readyRefLuma != null}"
+        if (currentAdvice != null && stateSig != lastLoggedTransition) {
+            lastLoggedTransition = stateSig
+            val stateMsg = "guidanceState: plan=$selectedPlanIndex, phase=$guidancePhase, ready=$isReadyToShoot, aimAligned=$isAimAligned, steady=${motionState.isSteady}, tiltOk=$isTiltAcceptable, rem=(${"%.3f".format(remainingX)},${"%.3f".format(remainingY)}), score=${"%.2f".format(trackResult.score)}, hasReadyRef=${readyRefLuma != null}"
+            Log.i("aiCamera", stateMsg)
+            appendAiTrace(context, stateMsg)
+        }
+        if (isReadyToShoot && !didVibrateForCurrentPlan) {
+            didVibrateForCurrentPlan = true
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         }
     }
@@ -473,13 +530,21 @@ fun CameraScreen(
         val isLandscapeCapture = abs(capturedUiRotation) == 90f
         val uprightAspect = if (isLandscapeCapture) 1f / activeViewfinderRatio else activeViewfinderRatio
         isAnalyzing = true
+        guidanceTransitionJob?.cancel()
         guidancePhase = GuidancePhase.IDLE
+        isAutoAdjusting = false
         didAlignToCenter = false
         refLuma = null
         readyRefLuma = null
         currentAdvice = null
+        selectedPlanIndex = 0
+        if (hasTriedAiLut) {
+            onActiveLutChanged(lutIdBeforeAiTryOn)
+            hasTriedAiLut = false
+        }
+        lutIdBeforeAiTryOn = activeLutId
 
-        scope.launch {
+        guidanceTransitionJob = scope.launch {
             try {
                 val capturedRefLuma = withContext(Dispatchers.Default) {
                     FrameTracker.toLuma(rawBitmap)
@@ -497,6 +562,8 @@ fun CameraScreen(
                     CaptureAspect.RATIO_16_9 -> if (isLandscapeCapture) "16:9" else "9:16"
                     CaptureAspect.FULL -> "原比例"
                 }
+                val uprightFaces = detectedFaces.map { rotateBoxToUpright(it, capturedUiRotation) }
+                val installedLutTags = drawerStyles.take(14).map { "${it.id}:${it.brand}·${it.name}" }
                 val meta = FrameMeta(
                     currentZoom = capturedRefZoom,
                     minZoom = minZoom,
@@ -506,7 +573,10 @@ fun CameraScreen(
                     shadowRatio = exposureStats.shadowRatio,
                     rollDegrees = motionState.relativeRollDegrees,
                     viewfinderAspect = uprightAspect,
-                    lockedAspectLabel = lockedAspectLabel
+                    lockedAspectLabel = lockedAspectLabel,
+                    detectedFaces = uprightFaces,
+                    lightingSummary = exposureStats.lightingSummary,
+                    installedLutTags = installedLutTags
                 )
                 val result = withContext(Dispatchers.IO) {
                     AdvisorEngine(providerConfig).analyzeFrame(jpegBytes, meta)
@@ -516,9 +586,15 @@ fun CameraScreen(
                     val advice = mapAdviceToPortraitView(rawAdvice, capturedUiRotation)
                     onTokenUsed(advice.usageTokens)
                     refLuma = capturedRefLuma
+                    refAnchorYaw = motionState.yawDegrees
+                    refAnchorPitch = motionState.pitchDegrees
                     refZoom = capturedRefZoom
                     adviceUiRotation = capturedUiRotation
                     trackResult = TrackResult(0f, 0f, 1f, reliable = true)
+                    selectedPlanIndex = 0
+                    didVibrateForCurrentPlan = false
+                    readyAlignedLatched = true
+                    adviceSessionTick++
                     currentAdvice = advice
                     paramsApplied = true
                     showEvIndicator = true
@@ -526,8 +602,25 @@ fun CameraScreen(
                         controller.focusAtNormalized(pv, advice.focusPoint.x, advice.focusPoint.y)
                     }
                     val (moveVecX, moveVecY) = computeTargetMoveVector(advice, capturedUiRotation)
-                    val needsMove = hypot(moveVecX.toDouble(), moveVecY.toDouble()) >= 0.05
-                    if (needsMove) {
+                    val isReposition = advice.actionType == "reposition"
+                    val needsMove = !isReposition && hypot(moveVecX.toDouble(), moveVecY.toDouble()) >= 0.055
+                    val analyzeMsg = "analyzeSuccess: aspect=$lockedAspectLabel(upright=$uprightAspect, rot=$capturedUiRotation), refZoom=$capturedRefZoom, scene=${advice.sceneType}, subject=${advice.subjectName}, primary=(rule=${advice.primaryPlan?.rule}, action=${advice.primaryPlan?.actionType}, zoom=${advice.primaryPlan?.zoomRatio}, ev=${advice.primaryPlan?.evDelta}, pan=(${advice.primaryPlan?.targetPanX},${advice.primaryPlan?.targetPanY}), box=${advice.primaryPlan?.cropBox}, hint=${advice.primaryPlan?.moveHint}), alt=(rule=${advice.altPlan?.rule}, action=${advice.altPlan?.actionType}, zoom=${advice.altPlan?.zoomRatio}, ev=${advice.altPlan?.evDelta}, pan=(${advice.altPlan?.targetPanX},${advice.altPlan?.targetPanY}), box=${advice.altPlan?.cropBox}, hint=${advice.altPlan?.moveHint}), needsMove=$needsMove\nRAW_JSON: ${advice.debugRawJson}"
+                    Log.i("aiCamera", analyzeMsg)
+                    saveLastAiResponse(context, analyzeMsg)
+                    appendAiTrace(context, "analyze: scene=${advice.sceneType}, subj=${advice.subjectName}, action=${advice.actionType}, needsMove=$needsMove, pZoom=${advice.zoomRatio}")
+                    if (isReposition) {
+                        guidancePhase = GuidancePhase.IDLE
+                        isAutoAdjusting = true
+                        try {
+                            animateCameraTo(
+                                targetZoom = advice.zoomRatio,
+                                targetEv = advice.evDelta,
+                                durationMs = 800
+                            )
+                        } finally {
+                            isAutoAdjusting = false
+                        }
+                    } else if (needsMove) {
                         guidancePhase = GuidancePhase.ALIGNING
                         // 阶段 1 先仅调节亮度，锁定焦段在 capturedRefZoom 以便像素跟踪 1:1 对齐
                         animateCameraTo(
@@ -538,13 +631,16 @@ fun CameraScreen(
                     } else {
                         guidancePhase = GuidancePhase.ZOOMING
                         isAutoAdjusting = true
-                        animateCameraTo(
-                            targetZoom = advice.zoomRatio,
-                            targetEv = advice.evDelta,
-                            durationMs = 1100
-                        )
-                        isAutoAdjusting = false
-                        enterReadyWithBaseline()
+                        try {
+                            animateCameraTo(
+                                targetZoom = advice.zoomRatio,
+                                targetEv = advice.evDelta,
+                                durationMs = 1100
+                            )
+                            enterReadyWithBaseline(reason = "initial_no_move")
+                        } finally {
+                            isAutoAdjusting = false
+                        }
                     }
                 }.onFailure { err ->
                     android.util.Log.e("aiCamera", "Smart framing request failed", err)
@@ -623,7 +719,8 @@ fun CameraScreen(
                             onZoomRangeReady = { minZ, maxZ ->
                                 minZoom = minZ
                                 maxZoom = maxZ
-                            }
+                            },
+                            onFacesDetected = { faces -> detectedFaces = faces }
                         )
                     }
                 },
@@ -637,6 +734,8 @@ fun CameraScreen(
                 relativeRollDegrees = motionState.relativeRollDegrees,
                 uiRotationDegrees = uiRotation,
                 advice = currentAdvice,
+                distractor = currentAdvice?.distractor,
+                distractorTriggerKey = adviceSessionTick,
                 displayCropBox = liveCropBox,
                 animatedEv = evAnim.value,
                 showEvIndicator = showEvIndicator,
@@ -684,16 +783,25 @@ fun CameraScreen(
                         shape = RoundedCornerShape(12.dp),
                         color = theme.surfaceBg,
                         modifier = Modifier.clickable {
-                            scope.launch {
+                            guidanceTransitionJob?.cancel()
+                            guidanceTransitionJob = scope.launch {
                                 isAutoAdjusting = true
-                                animateCameraTo(targetZoom = 1.0f, targetEv = 0.0f, durationMs = 650)
-                                isAutoAdjusting = false
+                                try {
+                                    animateCameraTo(targetZoom = 1.0f, targetEv = 0.0f, durationMs = 650)
+                                } finally {
+                                    isAutoAdjusting = false
+                                }
                                 paramsApplied = false
                                 showEvIndicator = false
                                 currentAdvice = null
                                 guidancePhase = GuidancePhase.IDLE
                                 refLuma = null
                                 readyRefLuma = null
+                                selectedPlanIndex = 0
+                                if (hasTriedAiLut) {
+                                    onActiveLutChanged(lutIdBeforeAiTryOn)
+                                    hasTriedAiLut = false
+                                }
                                 toastText = "已还原默认设置"
                             }
                         }
@@ -816,7 +924,13 @@ fun CameraScreen(
                 )
                 val topHint: String? = when {
                     toastText != null -> toastText
-                    isReadyToShoot -> "✓ 已精准到位，直接按快门"
+                    isReadyToShoot -> when {
+                        didAlignToCenter -> "✓ 已精准到位，直接按快门"
+                        currentAdvice?.actionType == "zoom_only" -> "✓ 焦段与曝光已调好，可直接拍"
+                        else -> "✓ 当前构图干净，可直接拍"
+                    }
+                    currentAdvice?.actionType == "reposition" && guidancePhase == GuidancePhase.IDLE ->
+                        "按建议调整机位，好了直接拍"
                     liveDirectionHint != null -> liveDirectionHint
                     showFocusLabel -> "已锁定主体对焦"
                     isLutDrawerOpen && activeStyleItem != null -> "${activeStyleItem.brand} · ${activeStyleItem.name} ${(activeLutIntensity * 100f).roundToInt()}%"
@@ -871,7 +985,7 @@ fun CameraScreen(
                     }
                 }
 
-                // 底部完整构图建议卡（自动生效、不截断文字、动态展示调参状态，横屏自动跟随旋转）
+                // 底部 v2 分层精简建议卡（双方案切换 + 诊断原因 + 自动调参态 + 可选推荐 LUT 试色，横屏自动旋转）
                 val adviceAlign = when (uiRotation) {
                     90f -> Alignment.CenterStart
                     -90f -> Alignment.CenterEnd
@@ -894,84 +1008,269 @@ fun CameraScreen(
                     modifier = adviceOuterModifier
                 ) {
                     currentAdvice?.let { advice ->
+                        val hasAltPlan = advice.altPlan != null
+                        val recStyle = advice.recommendedLutId?.let { recId ->
+                            drawerStyles.find { it.id == recId } ?: lutRepository.loadAllStyles().find { it.id == recId }
+                        }
+                        val isRecStyleApplied = hasTriedAiLut && recStyle != null && activeLutId == recStyle.id
+
+                        fun switchPlan(useAlt: Boolean) {
+                            val nextIdx = if (useAlt) 1 else 0
+                            if (selectedPlanIndex == nextIdx) return
+                            guidanceTransitionJob?.cancel()
+                            selectedPlanIndex = nextIdx
+                            val updatedAdvice = advice.withActivePlan(useAlt)
+                            currentAdvice = updatedAdvice
+                            didAlignToCenter = false
+                            didVibrateForCurrentPlan = false
+                            readyAlignedLatched = true
+                            readyRefLuma = null
+                            trackResult = TrackResult(0f, 0f, 1f, reliable = true)
+
+                            val (moveVecX, moveVecY) = computeTargetMoveVector(updatedAdvice, adviceUiRotation)
+                            val isReposition = updatedAdvice.actionType == "reposition"
+                            val originLuma = refLuma
+                            guidancePhase = if (isReposition) GuidancePhase.IDLE else GuidancePhase.ZOOMING
+                            guidanceTransitionJob = scope.launch {
+                                previewViewRef?.let { pv ->
+                                    controller.focusAtNormalized(pv, updatedAdvice.focusPoint.x, updatedAdvice.focusPoint.y)
+                                }
+                                isAutoAdjusting = true
+                                try {
+                                    if (isReposition) {
+                                        Log.i("aiCamera", "switchPlan[reposition]: useAlt=$useAlt, zoom=${updatedAdvice.zoomRatio}")
+                                        appendAiTrace(context, "switchPlan[reposition]: useAlt=$useAlt, zoom=${updatedAdvice.zoomRatio}")
+                                        animateCameraTo(
+                                            targetZoom = updatedAdvice.zoomRatio,
+                                            targetEv = updatedAdvice.evDelta,
+                                            durationMs = 750
+                                        )
+                                    } else if (originLuma != null) {
+                                        // 所有方案统一以原点 A (refLuma, refZoom) 为唯一空间坐标基准，先退回 refZoom 并实测当前手机相对原点 A 的偏移
+                                        val needsReturnZoom = abs(controller.currentZoomRatio - refZoom) >= 0.05f
+                                        if (needsReturnZoom || abs(controller.currentEvValue - updatedAdvice.evDelta) >= 0.1f) {
+                                            animateCameraTo(
+                                                targetZoom = refZoom,
+                                                targetEv = updatedAdvice.evDelta,
+                                                durationMs = if (needsReturnZoom) 550 else 250
+                                            )
+                                            delay(180L)
+                                        }
+                                        val curLuma = captureTrackerLuma(expectedHeight = originLuma.height)
+                                        val liveShift = if (curLuma != null) {
+                                            withContext(Dispatchers.Default) {
+                                                FrameTracker.estimateShift(originLuma, curLuma, null)
+                                            }
+                                        } else {
+                                            TrackResult(0f, 0f, 1f, reliable = true)
+                                        }
+                                        val remX = moveVecX + liveShift.shiftX
+                                        val remY = moveVecY + liveShift.shiftY
+                                        val remDist = hypot(remX.toDouble(), remY.toDouble())
+                                        val actuallyNeedsMove = !liveShift.reliable || liveShift.score < 0.60f || remDist >= 0.055
+                                        val switchMsg = "switchPlan: useAlt=$useAlt, action=${updatedAdvice.actionType}, liveShift=(${"%.3f".format(liveShift.shiftX)},${"%.3f".format(liveShift.shiftY)},score=${"%.2f".format(liveShift.score)}), remDist=${"%.3f".format(remDist)}, needsMove=$actuallyNeedsMove, refZoom=$refZoom, targetZoom=${updatedAdvice.zoomRatio}"
+                                        Log.i("aiCamera", switchMsg)
+                                        appendAiTrace(context, switchMsg)
+                                        if (actuallyNeedsMove) {
+                                            trackResult = liveShift
+                                            isAutoAdjusting = false
+                                            guidancePhase = GuidancePhase.ALIGNING
+                                        } else {
+                                            animateCameraTo(
+                                                targetZoom = updatedAdvice.zoomRatio,
+                                                targetEv = updatedAdvice.evDelta,
+                                                durationMs = 850
+                                            )
+                                            isAutoAdjusting = false
+                                            enterReadyWithBaseline(reason = "switch_already_aligned")
+                                        }
+                                    } else {
+                                        animateCameraTo(
+                                            targetZoom = updatedAdvice.zoomRatio,
+                                            targetEv = updatedAdvice.evDelta,
+                                            durationMs = 850
+                                        )
+                                        isAutoAdjusting = false
+                                        enterReadyWithBaseline(reason = "switch_no_ref")
+                                    }
+                                } finally {
+                                    isAutoAdjusting = false
+                                }
+                            }
+                        }
+
                         Surface(
                             shape = RoundedCornerShape(18.dp),
                             color = theme.adviceBarBg,
                             border = BorderStroke(0.8.dp, theme.adviceBarBorder),
-                            modifier = (if (abs(uiRotation) == 90f) Modifier.widthIn(max = 256.dp) else Modifier.fillMaxWidth())
+                            modifier = (if (abs(uiRotation) == 90f) Modifier.widthIn(max = 264.dp) else Modifier.fillMaxWidth())
                                 .rotate(animatedUiRotation)
                         ) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = advice.moveHint,
-                                        color = if (theme.isLight) Color(0xFF1A1A1A) else Color.White,
-                                        fontSize = 13.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        lineHeight = 18.sp,
-                                        maxLines = 3
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = if (isAutoAdjusting) {
-                                            "正在自动调参 · ${advice.plainParamSummary}"
-                                        } else {
-                                            "✓ 已自动调参 · ${advice.plainParamSummary}"
-                                        },
-                                        color = theme.accent,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 2
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = theme.surfaceElevated,
-                                    modifier = Modifier.clickable {
-                                        scope.launch {
-                                            isAutoAdjusting = true
-                                            animateCameraTo(targetZoom = 1.0f, targetEv = 0.0f, durationMs = 600)
-                                            isAutoAdjusting = false
-                                            currentAdvice = null
-                                            guidancePhase = GuidancePhase.IDLE
-                                            refLuma = null
-                                            readyRefLuma = null
-                                            paramsApplied = false
-                                            showEvIndicator = false
-                                            toastText = "已撤销自动调参"
-                                        }
-                                    }
+                                // 顶行：方案1·经典 / 方案2·进阶 切换胶囊 + 撤销 & 关闭
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Text(
-                                        text = "撤销",
-                                        color = theme.textPrimary,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = "×",
-                                    color = theme.textSecondary,
-                                    fontSize = 18.sp,
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            currentAdvice = null
-                                            guidancePhase = GuidancePhase.IDLE
-                                            refLuma = null
-                                            readyRefLuma = null
-                                            showEvIndicator = false
+                                    if (hasAltPlan) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            val p1Active = selectedPlanIndex == 0
+                                            val p2Active = selectedPlanIndex == 1
+                                            Surface(
+                                                shape = RoundedCornerShape(11.dp),
+                                                color = if (p1Active) theme.accent else theme.surfaceElevated,
+                                                modifier = Modifier.clickable { switchPlan(useAlt = false) }
+                                            ) {
+                                                Text(
+                                                    text = "方案1·经典",
+                                                    color = if (p1Active) theme.onAccent else theme.textSecondary,
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = if (p1Active) FontWeight.Bold else FontWeight.Medium,
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(11.dp),
+                                                color = if (p2Active) theme.accent else theme.surfaceElevated,
+                                                modifier = Modifier.clickable { switchPlan(useAlt = true) }
+                                            ) {
+                                                Text(
+                                                    text = "方案2·进阶",
+                                                    color = if (p2Active) theme.onAccent else theme.textSecondary,
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = if (p2Active) FontWeight.Bold else FontWeight.Medium,
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                                )
+                                            }
                                         }
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    } else {
+                                        Spacer(modifier = Modifier.width(1.dp))
+                                    }
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = theme.surfaceElevated,
+                                            modifier = Modifier.clickable {
+                                                guidanceTransitionJob?.cancel()
+                                                guidanceTransitionJob = scope.launch {
+                                                    isAutoAdjusting = true
+                                                    try {
+                                                        animateCameraTo(targetZoom = 1.0f, targetEv = 0.0f, durationMs = 600)
+                                                    } finally {
+                                                        isAutoAdjusting = false
+                                                    }
+                                                    currentAdvice = null
+                                                    guidancePhase = GuidancePhase.IDLE
+                                                    refLuma = null
+                                                    readyRefLuma = null
+                                                    paramsApplied = false
+                                                    showEvIndicator = false
+                                                    selectedPlanIndex = 0
+                                                    if (hasTriedAiLut) {
+                                                        onActiveLutChanged(lutIdBeforeAiTryOn)
+                                                        hasTriedAiLut = false
+                                                    }
+                                                    toastText = "已撤销自动调参"
+                                                }
+                                            }
+                                        ) {
+                                            Text(
+                                                text = "撤销",
+                                                color = theme.textPrimary,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = "×",
+                                            color = theme.textSecondary,
+                                            fontSize = 18.sp,
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .clickable {
+                                                    guidanceTransitionJob?.cancel()
+                                                    isAutoAdjusting = false
+                                                    currentAdvice = null
+                                                    guidancePhase = GuidancePhase.IDLE
+                                                    refLuma = null
+                                                    readyRefLuma = null
+                                                    showEvIndicator = false
+                                                }
+                                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                        )
+                                    }
+                                }
+
+                                // 正文第 1 行：大白话主指令
+                                Text(
+                                    text = advice.moveHint,
+                                    color = if (theme.isLight) Color(0xFF1A1A1A) else Color.White,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    lineHeight = 18.sp,
+                                    maxLines = 2
                                 )
+
+                                // 正文第 2 行：一句话诊断原因 + 自动调参状态
+                                val diagPrefix = advice.diagnosis.takeIf { it.isNotBlank() }?.let { "$it · " }.orEmpty()
+                                val paramState = if (isAutoAdjusting) {
+                                    "正在调参 ${advice.plainParamSummary}"
+                                } else {
+                                    "✓ 已调参 ${advice.plainParamSummary}"
+                                }
+                                Text(
+                                    text = diagPrefix + paramState,
+                                    color = theme.accent,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 2
+                                )
+
+                                // 底行可选小胶囊：不强制覆盖当前风格，点击试色、再点还原
+                                if (recStyle != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (isRecStyleApplied) theme.accent.copy(alpha = 0.18f) else theme.surfaceElevated,
+                                        border = BorderStroke(0.8.dp, theme.accent.copy(alpha = 0.55f)),
+                                        modifier = Modifier.clickable {
+                                            if (isRecStyleApplied) {
+                                                onActiveLutChanged(lutIdBeforeAiTryOn)
+                                                hasTriedAiLut = false
+                                                toastText = "已还原原有风格"
+                                            } else {
+                                                if (!hasTriedAiLut) {
+                                                    lutIdBeforeAiTryOn = activeLutId
+                                                }
+                                                onActiveLutChanged(recStyle.id)
+                                                activeLutIntensity = recStyle.lastIntensity
+                                                hasTriedAiLut = true
+                                            }
+                                        }
+                                    ) {
+                                        Text(
+                                            text = if (isRecStyleApplied) {
+                                                "✓ 已应用：${recStyle.brand} · ${recStyle.name}（点击还原）"
+                                            } else {
+                                                "✦ 试一下：${recStyle.brand} · ${recStyle.name}"
+                                            },
+                                            color = theme.accent,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1297,11 +1596,32 @@ private fun Modifier.rotateLayout(degrees: Float): Modifier {
     }
 }
 
-private fun mapAdviceToPortraitView(advice: PhotoAdvice, uiRotationDegrees: Float): PhotoAdvice {
-    if (uiRotationDegrees == 0f) return advice
-    val b = advice.cropBox
-    val fp = advice.focusPoint
-    val mappedBox = when (uiRotationDegrees) {
+private fun rotateBoxToUpright(box: NormalizedBox, uiRotationDegrees: Float): NormalizedBox {
+    return when (uiRotationDegrees) {
+        90f -> NormalizedBox(
+            x1 = box.y1.coerceIn(0f, 1f),
+            y1 = (1f - box.x2).coerceIn(0f, 1f),
+            x2 = box.y2.coerceIn(0f, 1f),
+            y2 = (1f - box.x1).coerceIn(0f, 1f)
+        )
+        -90f -> NormalizedBox(
+            x1 = (1f - box.y2).coerceIn(0f, 1f),
+            y1 = box.x1.coerceIn(0f, 1f),
+            x2 = (1f - box.y1).coerceIn(0f, 1f),
+            y2 = box.x2.coerceIn(0f, 1f)
+        )
+        180f, -180f -> NormalizedBox(
+            x1 = (1f - box.x2).coerceIn(0f, 1f),
+            y1 = (1f - box.y2).coerceIn(0f, 1f),
+            x2 = (1f - box.x1).coerceIn(0f, 1f),
+            y2 = (1f - box.y1).coerceIn(0f, 1f)
+        )
+        else -> box
+    }
+}
+
+private fun rotateBoxToPortraitView(b: NormalizedBox, uiRotationDegrees: Float): NormalizedBox {
+    return when (uiRotationDegrees) {
         90f -> NormalizedBox(
             x1 = (1f - b.y2).coerceIn(0f, 1f),
             y1 = b.x1.coerceIn(0f, 1f),
@@ -1321,12 +1641,52 @@ private fun mapAdviceToPortraitView(advice: PhotoAdvice, uiRotationDegrees: Floa
             y2 = (1f - b.y1).coerceIn(0f, 1f)
         )
     }
-    val mappedFocus = when (uiRotationDegrees) {
+}
+
+private fun rotatePointToPortraitView(fp: NormalizedPoint, uiRotationDegrees: Float): NormalizedPoint {
+    return when (uiRotationDegrees) {
         90f -> NormalizedPoint(x = (1f - fp.y).coerceIn(0f, 1f), y = fp.x.coerceIn(0f, 1f))
         -90f -> NormalizedPoint(x = fp.y.coerceIn(0f, 1f), y = (1f - fp.x).coerceIn(0f, 1f))
         else -> NormalizedPoint(x = (1f - fp.x).coerceIn(0f, 1f), y = (1f - fp.y).coerceIn(0f, 1f))
     }
-    return advice.copy(cropBox = mappedBox, focusPoint = mappedFocus)
+}
+
+private fun mapAdviceToPortraitView(advice: PhotoAdvice, uiRotationDegrees: Float): PhotoAdvice {
+    if (uiRotationDegrees == 0f) return advice
+    val mappedBox = rotateBoxToPortraitView(advice.cropBox, uiRotationDegrees)
+    val mappedFocus = rotatePointToPortraitView(advice.focusPoint, uiRotationDegrees)
+    val (mappedPanX, mappedPanY) = rotateVectorToPortrait(advice.targetPanX, advice.targetPanY, uiRotationDegrees)
+    val mappedDistractor = advice.distractor?.let { d ->
+        d.copy(box = rotateBoxToPortraitView(d.box, uiRotationDegrees))
+    }
+    val mappedPrimary = advice.primaryPlan?.let { p ->
+        val (pPanX, pPanY) = rotateVectorToPortrait(p.targetPanX, p.targetPanY, uiRotationDegrees)
+        p.copy(
+            cropBox = rotateBoxToPortraitView(p.cropBox, uiRotationDegrees),
+            focusPoint = rotatePointToPortraitView(p.focusPoint, uiRotationDegrees),
+            targetPanX = pPanX,
+            targetPanY = pPanY
+        )
+    }
+    val mappedAlt = advice.altPlan?.let { p ->
+        val (aPanX, aPanY) = rotateVectorToPortrait(p.targetPanX, p.targetPanY, uiRotationDegrees)
+        p.copy(
+            cropBox = rotateBoxToPortraitView(p.cropBox, uiRotationDegrees),
+            focusPoint = rotatePointToPortraitView(p.focusPoint, uiRotationDegrees),
+            targetPanX = aPanX,
+            targetPanY = aPanY
+        )
+    }
+    return advice.copy(
+        cropBox = mappedBox,
+        focusPoint = mappedFocus,
+        distractor = mappedDistractor,
+        primaryPlan = mappedPrimary,
+        altPlan = mappedAlt,
+        targetPanX = mappedPanX,
+        targetPanY = mappedPanY,
+        actionType = mappedPrimary?.actionType ?: advice.actionType
+    )
 }
 
 private fun rotateVectorToPortrait(vx: Float, vy: Float, uiRotationDegrees: Float): Pair<Float, Float> {
@@ -1348,6 +1708,12 @@ private fun rotateVectorFromPortrait(vx: Float, vy: Float, uiRotationDegrees: Fl
 }
 
 private fun computeTargetMoveVector(advice: PhotoAdvice, uiRotationDegrees: Float = 0f): Pair<Float, Float> {
+    if (advice.actionType in setOf("reposition", "zoom_only", "ready")) {
+        return 0f to 0f
+    }
+    if (hypot(advice.targetPanX.toDouble(), advice.targetPanY.toDouble()) >= 0.045) {
+        return advice.targetPanX to advice.targetPanY
+    }
     val initDx = ((advice.cropBox.x1 + advice.cropBox.x2) * 0.5f) - 0.5f
     val initDy = ((advice.cropBox.y1 + advice.cropBox.y2) * 0.5f) - 0.5f
     val hint = advice.moveHint
@@ -1395,8 +1761,17 @@ private fun computeLiveCropBox(
         }
         GuidancePhase.ZOOMING, GuidancePhase.READY -> {
             val scale = (currentZoom / refZoom.coerceAtLeast(0.5f)).coerceAtLeast(1f)
-            val bw = ((adviceBox.x2 - adviceBox.x1) * scale).coerceAtMost(0.96f)
-            val bh = ((adviceBox.y2 - adviceBox.y1) * scale).coerceAtMost(0.96f)
+            val useFullSettled = phase == GuidancePhase.READY && didAlignToCenter && currentZoom > refZoom + 0.15f
+            val bw = if (useFullSettled) {
+                0.94f
+            } else {
+                ((adviceBox.x2 - adviceBox.x1) * scale).coerceAtMost(0.96f)
+            }
+            val bh = if (useFullSettled) {
+                0.94f
+            } else {
+                ((adviceBox.y2 - adviceBox.y1) * scale).coerceAtMost(0.96f)
+            }
             val baseCx = if (didAlignToCenter) 0.5f else (adviceBox.x1 + adviceBox.x2) * 0.5f
             val baseCy = if (didAlignToCenter) 0.5f else (adviceBox.y1 + adviceBox.y2) * 0.5f
             val dx = if (phase == GuidancePhase.READY && trackResult.reliable) trackResult.shiftX else 0f
@@ -1547,6 +1922,27 @@ private fun loadThumbnailBitmap(context: Context, uri: Uri): ImageBitmap? {
         if (square !== rotated) rotated.recycle()
         square.asImageBitmap()
     }.getOrNull()
+}
+
+private fun saveLastAiResponse(context: Context, content: String) {
+    runCatching {
+        val ts = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())
+        java.io.File(context.filesDir, "last_ai_response.txt").writeText("[$ts]\n$content\n")
+    }
+}
+
+private fun appendAiTrace(context: Context, message: String) {
+    runCatching {
+        val traceFile = java.io.File(context.filesDir, "last_ai_trace.txt")
+        val ts = java.text.SimpleDateFormat("HH:mm:ss.SSS", java.util.Locale.US).format(java.util.Date())
+        val entry = "[$ts] $message\n"
+        if (traceFile.exists() && traceFile.length() > 12_000L) {
+            val tail = traceFile.readText().takeLast(6_000)
+            traceFile.writeText(tail + entry)
+        } else {
+            traceFile.appendText(entry)
+        }
+    }
 }
 
 private fun rotateBitmap(src: Bitmap, degrees: Float): Bitmap {

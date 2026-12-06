@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
 import com.aicamera.app.theme.LocalCameraTheme
+import com.aicamera.core.model.DistractorHint
 import com.aicamera.core.model.NormalizedBox
 import com.aicamera.core.model.PhotoAdvice
 import kotlin.math.abs
@@ -45,6 +46,8 @@ fun CameraOverlay(
     relativeRollDegrees: Float = rollDegrees,
     uiRotationDegrees: Float = 0f,
     advice: PhotoAdvice?,
+    distractor: DistractorHint? = advice?.distractor,
+    distractorTriggerKey: Any? = advice?.modelUsed to advice?.diagnosis,
     displayCropBox: NormalizedBox? = null,
     animatedEv: Float = 0f,
     showEvIndicator: Boolean = false,
@@ -57,6 +60,7 @@ fun CameraOverlay(
 
     val boxMorphProgress = remember { Animatable(0f) }
     var showFocusBox by remember { mutableStateOf(false) }
+    var showDistractorBox by remember { mutableStateOf(false) }
 
     LaunchedEffect(advice) {
         if (advice != null) {
@@ -79,6 +83,22 @@ fun CameraOverlay(
             showFocusBox = false
         }
     }
+
+    LaunchedEffect(distractor, distractorTriggerKey) {
+        if (distractor != null) {
+            showDistractorBox = true
+            delay(1500L)
+            showDistractorBox = false
+        } else {
+            showDistractorBox = false
+        }
+    }
+
+    val distractorAlpha by animateFloatAsState(
+        targetValue = if (showDistractorBox && distractor != null) 1f else 0f,
+        animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
+        label = "distractorAlpha"
+    )
 
     val focusAlpha by animateFloatAsState(
         targetValue = if (showFocusBox) 1f else 0f,
@@ -224,6 +244,64 @@ fun CameraOverlay(
                 strokeWidth = 2.8.dp.toPx()
             )
 
+            // 干扰物 1.5s 淡橘红虚线避坑标注框（自动淡出，绝不长期遮挡画面）
+            if (distractorAlpha > 0.01f && distractor != null) {
+                val dx1 = distractor.box.x1 * w
+                val dy1 = distractor.box.y1 * h
+                val dx2 = distractor.box.x2 * w
+                val dy2 = distractor.box.y2 * h
+                val dw = (dx2 - dx1).coerceAtLeast(20.dp.toPx())
+                val dh = (dy2 - dy1).coerceAtLeast(20.dp.toPx())
+                val warnColor = Color(0xFFFF6B57)
+
+                drawRoundRect(
+                    color = warnColor.copy(alpha = 0.88f * distractorAlpha),
+                    topLeft = Offset(dx1, dy1),
+                    size = Size(dw, dh),
+                    cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
+                    style = Stroke(
+                        width = 1.6.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()), 0f)
+                    )
+                )
+
+                val tagText = distractor.label
+                val textPaint = android.graphics.Paint().apply {
+                    color = android.graphics.Color.argb((240 * distractorAlpha).toInt().coerceIn(0, 255), 255, 166, 158)
+                    textSize = 10.5.dp.toPx()
+                    isAntiAlias = true
+                    isFakeBoldText = true
+                }
+                val textW = textPaint.measureText(tagText)
+                val padH = 7.dp.toPx()
+                val pillW = textW + padH * 2
+                val pillH = 18.dp.toPx()
+                val pillX = dx1.coerceIn(8.dp.toPx(), (w - pillW - 8.dp.toPx()).coerceAtLeast(8.dp.toPx()))
+                val pillY = (dy1 - pillH - 4.dp.toPx()).coerceAtLeast(8.dp.toPx())
+
+                drawRoundRect(
+                    color = Color(0xD9451610).copy(alpha = 0.88f * distractorAlpha),
+                    topLeft = Offset(pillX, pillY),
+                    size = Size(pillW, pillH),
+                    cornerRadius = CornerRadius(9.dp.toPx(), 9.dp.toPx())
+                )
+                drawContext.canvas.nativeCanvas.save()
+                if (uiRotationDegrees != 0f) {
+                    drawContext.canvas.nativeCanvas.rotate(
+                        uiRotationDegrees,
+                        pillX + pillW * 0.5f,
+                        pillY + pillH * 0.5f
+                    )
+                }
+                drawContext.canvas.nativeCanvas.drawText(
+                    tagText,
+                    pillX + padH,
+                    pillY + pillH * 0.68f,
+                    textPaint
+                )
+                drawContext.canvas.nativeCanvas.restore()
+            }
+
             if (focusAlpha > 0.01f) {
                 val fx = item.focusPoint.x * w
                 val fy = item.focusPoint.y * h
@@ -251,7 +329,13 @@ fun CameraOverlay(
         }
 
         if (showEvIndicator) {
-            drawEvSliderIndicator(w = w, h = h, ev = animatedEv, accentColor = theme.accent)
+            drawEvSliderIndicator(
+                w = w,
+                h = h,
+                ev = animatedEv,
+                accentColor = theme.accent,
+                uiRotationDegrees = uiRotationDegrees
+            )
         }
     }
 }
@@ -348,10 +432,17 @@ private fun DrawScope.drawDualDotTargetAlignment(
     }
 }
 
-private fun DrawScope.drawEvSliderIndicator(w: Float, h: Float, ev: Float, accentColor: Color) {
+private fun DrawScope.drawEvSliderIndicator(
+    w: Float,
+    h: Float,
+    ev: Float,
+    accentColor: Color,
+    uiRotationDegrees: Float = 0f
+) {
     val barX = w - 24.dp.toPx()
-    val barTop = h * 0.32f
-    val barHeight = h * 0.36f
+    // 横屏右缘（uiRotation == 90f）顶部提示条位于 CenterEnd (0.5h)，EV 指示条避让到上方区间防止遮挡文字
+    val barTop = if (uiRotationDegrees == 90f) h * 0.06f else h * 0.32f
+    val barHeight = if (uiRotationDegrees == 90f) h * 0.22f else h * 0.36f
     val barBottom = barTop + barHeight
     val cy = barTop + barHeight * 0.5f
 
