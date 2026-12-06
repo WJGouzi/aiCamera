@@ -3,8 +3,9 @@
 一款面向国内用户的 **vivo X200 Pro mini 专属适配** 极简 AI 拍照辅助 App（Android 原生独立运行，零自建后端、去 GMS）。
 
 ## 文档与原型导航
-- 产品需求文档（含 UI 原型图 & 4 套预置主题）：[docs/PRD.md](./docs/PRD.md)
-- 极简技术方案：[docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md)
+- 当前规划（`v1.0.1` · 待审核）：[docs/v1.0.1/PRD_v1.0.1.md](./docs/v1.0.1/PRD_v1.0.1.md)
+- 已封版基线（`v1.0.0`）：[docs/v1.0.0/PRD_v1.0.0.md](./docs/v1.0.0/PRD_v1.0.0.md) | [docs/v1.0.0/ARCHITECTURE_v1.0.0.md](./docs/v1.0.0/ARCHITECTURE_v1.0.0.md)
+- 分支与发布路线：[docs/ROADMAP.md](./docs/ROADMAP.md)
 
 ---
 

@@ -1,0 +1,310 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 760" width="1160" height="760" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', sans-serif">
+  <defs>
+    <linearGradient id="studioBgLut" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F5F5F7"/>
+      <stop offset="100%" stop-color="#E8E8ED"/>
+    </linearGradient>
+    <linearGradient id="sceneRaw" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3C3935"/>
+      <stop offset="55%" stop-color="#2D2A27"/>
+      <stop offset="100%" stop-color="#1E1C1A"/>
+    </linearGradient>
+    <linearGradient id="sceneFujiFilm" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2F3B36"/>
+      <stop offset="55%" stop-color="#232B26"/>
+      <stop offset="100%" stop-color="#161A17"/>
+    </linearGradient>
+    <linearGradient id="sunBeamRaw" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFF5D6" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#FFF5D6" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="sunBeamFuji" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#F6DFB0" stop-opacity="0.36"/>
+      <stop offset="100%" stop-color="#B8D0C2" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="cardThumbOrig" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#5B7896"/>
+      <stop offset="52%" stop-color="#D49B6A"/>
+      <stop offset="100%" stop-color="#2F2B28"/>
+    </linearGradient>
+    <linearGradient id="cardThumbFuji" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#487266"/>
+      <stop offset="52%" stop-color="#C98A5B"/>
+      <stop offset="100%" stop-color="#1E2620"/>
+    </linearGradient>
+    <linearGradient id="cardThumbKodak" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7690A8"/>
+      <stop offset="52%" stop-color="#E5AE77"/>
+      <stop offset="100%" stop-color="#3E2E22"/>
+    </linearGradient>
+    <linearGradient id="cardThumbInsta" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#264C5E"/>
+      <stop offset="52%" stop-color="#D6794A"/>
+      <stop offset="100%" stop-color="#141B24"/>
+    </linearGradient>
+    <filter id="deviceShadowLut" x="-12%" y="-8%" width="124%" height="118%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#000000" flood-opacity="0.18"/>
+    </filter>
+  </defs>
+
+  <rect width="1160" height="760" fill="url(#studioBgLut)" rx="20"/>
+
+  <!-- Header -->
+  <text x="48" y="48" fill="#111111" font-size="22" font-weight="700" letter-spacing="-0.3">v1.0.1 拍照风格（3D LUT）交互原型 · vivo X200 Pro mini</text>
+  <text x="48" y="72" fill="#6E6E73" font-size="13">4:3 取景窗右下角入口 → 快门上方单列表风格抽屉（强度滑块 + 厂牌标签 + 更多）→ 二级风格管理与联网风格库</text>
+
+  <!-- ==================== SCREEN 1: 4:3 取景主页（右下角风格入口） ==================== -->
+  <g transform="translate(52, 102)" filter="url(#deviceShadowLut)">
+    <rect x="0" y="0" width="288" height="612" rx="38" fill="#1C1C1E" stroke="#3A3A3C" stroke-width="2"/>
+    <rect x="6" y="6" width="276" height="600" rx="33" fill="#000000"/>
+
+    <!-- Status Bar -->
+    <text x="24" y="29" fill="#FFFFFF" font-size="11" font-weight="600">13:25</text>
+    <circle cx="144" cy="24" r="5.5" fill="#141414" stroke="#262626" stroke-width="1"/>
+    <text x="230" y="29" fill="#FFFFFF" font-size="10">5G</text>
+    <rect x="248" y="20" width="20" height="9" rx="2.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1"/>
+    <rect x="250" y="22" width="14" height="5" rx="1" fill="#FFFFFF"/>
+
+    <!-- Top Minimal Bar -->
+    <text x="26" y="60" fill="#FFFFFF" fill-opacity="0.88" font-size="14">⚡</text>
+    <rect x="100" y="45" width="44" height="22" rx="11" fill="#1C1C1E"/>
+    <text x="122" y="60" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="500">4:3</text>
+    <rect x="150" y="45" width="32" height="22" rx="11" fill="#1C1C1E"/>
+    <circle cx="166" cy="56" r="5.5" fill="none" stroke="#8E8E93" stroke-width="1.3"/>
+    <line x1="166" y1="56" x2="166" y2="53" stroke="#8E8E93" stroke-width="1.3" stroke-linecap="round"/>
+    <circle cx="254" cy="56" r="7" fill="none" stroke="#FFFFFF" stroke-opacity="0.88" stroke-width="1.5"/>
+    <circle cx="254" cy="56" r="2.2" fill="#FFFFFF" fill-opacity="0.88"/>
+
+    <!-- 4:3 Viewfinder -->
+    <rect x="6" y="76" width="276" height="368" fill="url(#sceneRaw)"/>
+    <rect x="184" y="88" width="90" height="165" rx="3" fill="#FFF7E0" fill-opacity="0.14"/>
+    <polygon points="184,88 274,88 274,340 110,340" fill="url(#sunBeamRaw)"/>
+    <!-- Natural Subject -->
+    <circle cx="144" cy="210" r="26" fill="#D6D3CE" fill-opacity="0.78"/>
+    <path d="M104 322 C104 260, 184 260, 184 322 L184 404 L104 404 Z" fill="#C7C2BA" fill-opacity="0.68"/>
+
+    <!-- Grid Lines -->
+    <line x1="98" y1="76" x2="98" y2="444" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="0.75"/>
+    <line x1="190" y1="76" x2="190" y2="444" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="0.75"/>
+    <line x1="6" y1="199" x2="282" y2="199" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="0.75"/>
+    <line x1="6" y1="321" x2="282" y2="321" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="0.75"/>
+
+    <!-- NEW: LUT Style Floating Entry at Bottom-Right of 4:3 Viewfinder (vivo style) -->
+    <circle cx="252" cy="414" r="18" fill="#000000" fill-opacity="0.56" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="1"/>
+    <!-- Overlapping Interlocking Circles / Palette Icon -->
+    <circle cx="248" cy="412" r="5" fill="none" stroke="#FFFFFF" stroke-width="1.4"/>
+    <circle cx="256" cy="412" r="5" fill="none" stroke="#F5B942" stroke-width="1.4"/>
+    <circle cx="252" cy="418" r="5" fill="none" stroke="#FFFFFF" stroke-opacity="0.85" stroke-width="1.4"/>
+    <!-- Callout Tag pointing to entry -->
+    <rect x="132" y="402" width="96" height="24" rx="12" fill="#F5B942"/>
+    <text x="180" y="418" text-anchor="middle" fill="#111111" font-size="10" font-weight="700">色彩风格入口 →</text>
+
+    <!-- Bottom Controls (Zoom Pill + 3 Primary Buttons) -->
+    <rect x="52" y="458" width="184" height="28" rx="14" fill="#1C1C1E"/>
+    <text x="72" y="476" text-anchor="middle" fill="#8E8E93" font-size="11">0.6</text>
+    <circle cx="118" cy="472" r="12" fill="#2C2C2E" stroke="#F5B942" stroke-width="1.2"/>
+    <text x="118" y="476" text-anchor="middle" fill="#F5B942" font-size="11" font-weight="700">1x</text>
+    <text x="166" y="476" text-anchor="middle" fill="#8E8E93" font-size="11">2</text>
+    <text x="212" y="476" text-anchor="middle" fill="#8E8E93" font-size="11">3</text>
+
+    <!-- Gallery | Shutter | AI Framing -->
+    <rect x="28" y="514" width="46" height="46" rx="12" fill="#1C1C1E" stroke="#3A3A3C" stroke-width="1"/>
+    <circle cx="51" cy="532" r="7" fill="#48484A"/>
+    <path d="M38 552 C38 542, 64 542, 64 552 Z" fill="#48484A"/>
+
+    <circle cx="144" cy="537" r="31" fill="none" stroke="#FFFFFF" stroke-width="3"/>
+    <circle cx="144" cy="537" r="25" fill="#FFFFFF"/>
+
+    <circle cx="236" cy="537" r="22" fill="#1C1C1E" stroke="#F5B942" stroke-opacity="0.85" stroke-width="1.2"/>
+    <path d="M227 533 L227 529 L231 529 M241 529 L245 529 L245 533 M227 541 L227 545 L231 545 M241 545 L245 545 L245 541" fill="none" stroke="#F5B942" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="236" cy="537" r="2" fill="#F5B942"/>
+
+    <rect x="108" y="594" width="72" height="3.5" rx="2" fill="#FFFFFF" fill-opacity="0.35"/>
+  </g>
+  <text x="196" y="738" text-anchor="middle" fill="#1D1D1F" font-size="13.5" font-weight="600">1. 首页右下角风格入口（参照 vivo 原生位置）</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="356" y1="410" x2="404" y2="410" stroke="#8E8E93" stroke-width="1.8"/>
+  <polygon points="404,405 414,410 404,415" fill="#8E8E93"/>
+  <text x="382" y="398" text-anchor="middle" fill="#6E6E73" font-size="11" font-weight="500">点击入口</text>
+
+  <!-- ==================== SCREEN 2: 风格弹窗展开态（实时 LUT 预览 + 强度滑块 + 单列表 + 更多） ==================== -->
+  <g transform="translate(432, 102)" filter="url(#deviceShadowLut)">
+    <rect x="0" y="0" width="288" height="612" rx="38" fill="#1C1C1E" stroke="#3A3A3C" stroke-width="2"/>
+    <rect x="6" y="6" width="276" height="600" rx="33" fill="#000000"/>
+
+    <!-- Status Bar -->
+    <text x="24" y="29" fill="#FFFFFF" font-size="11" font-weight="600">13:25</text>
+    <circle cx="144" cy="24" r="5.5" fill="#141414" stroke="#262626" stroke-width="1"/>
+    <text x="230" y="29" fill="#FFFFFF" font-size="10">5G</text>
+    <rect x="248" y="20" width="20" height="9" rx="2.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.6" stroke-width="1"/>
+    <rect x="250" y="22" width="14" height="5" rx="1" fill="#FFFFFF"/>
+
+    <!-- Top Minimal Bar -->
+    <text x="26" y="60" fill="#FFFFFF" fill-opacity="0.88" font-size="14">⚡</text>
+    <rect x="100" y="45" width="44" height="22" rx="11" fill="#1C1C1E"/>
+    <text x="122" y="60" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="500">4:3</text>
+    <rect x="150" y="45" width="32" height="22" rx="11" fill="#1C1C1E"/>
+    <circle cx="166" cy="56" r="5.5" fill="none" stroke="#8E8E93" stroke-width="1.3"/>
+    <circle cx="254" cy="56" r="7" fill="none" stroke="#FFFFFF" stroke-opacity="0.88" stroke-width="1.5"/>
+    <circle cx="254" cy="56" r="2.2" fill="#FFFFFF" fill-opacity="0.88"/>
+
+    <!-- 4:3 Viewfinder with Live Fuji LUT Applied -->
+    <rect x="6" y="76" width="276" height="368" fill="url(#sceneFujiFilm)"/>
+    <rect x="184" y="88" width="90" height="165" rx="3" fill="#F5DFB5" fill-opacity="0.16"/>
+    <polygon points="184,88 274,88 274,340 110,340" fill="url(#sunBeamFuji)"/>
+    <circle cx="144" cy="204" r="26" fill="#E3D7C3" fill-opacity="0.82"/>
+    <path d="M104 316 C104 254, 184 254, 184 316 L184 398 L104 398 Z" fill="#C2BAAB" fill-opacity="0.72"/>
+
+    <!-- Active LUT subtle top pill -->
+    <rect x="78" y="88" width="132" height="22" rx="11" fill="#000000" fill-opacity="0.56"/>
+    <text x="144" y="103" text-anchor="middle" fill="#F5B942" font-size="10" font-weight="600">富士 · 经典负片  85%</text>
+
+    <!-- Floating LUT Drawer Overlay (Above Shutter, Zoom Bar hidden) -->
+    <rect x="6" y="346" width="276" height="154" rx="18" fill="#0E0E10" fill-opacity="0.90"/>
+
+    <!-- Top Intensity Slider (matches reference screenshot) -->
+    <line x1="60" y1="368" x2="228" y2="368" stroke="#FFFFFF" stroke-opacity="0.28" stroke-width="2" stroke-linecap="round"/>
+    <line x1="60" y1="368" x2="202" y2="368" stroke="#F5B942" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="202" cy="368" r="8" fill="#F5B942" fill-opacity="0.92" stroke="#111111" stroke-width="1.5"/>
+    <text x="242" y="372" fill="#F5B942" font-size="10" font-weight="600">85%</text>
+
+    <!-- Single-Row Horizontal Card Strip (Brand + Style Name, No Tabs) -->
+    <!-- Card 1: 原图 -->
+    <g transform="translate(14, 386)">
+      <rect x="0" y="0" width="56" height="74" rx="8" fill="#1C1C1E" stroke="#3A3A3C" stroke-width="1"/>
+      <rect x="3" y="3" width="50" height="44" rx="5" fill="url(#cardThumbOrig)"/>
+      <text x="28" y="61" text-anchor="middle" fill="#D1D1D6" font-size="9.5" font-weight="500">原图</text>
+      <text x="28" y="70" text-anchor="middle" fill="#6E6E73" font-size="7.5">直出</text>
+    </g>
+
+    <!-- Card 2: 富士 · 经典负片 (Active, Yellow Border) -->
+    <g transform="translate(76, 386)">
+      <rect x="0" y="0" width="56" height="74" rx="8" fill="#232326" stroke="#F5B942" stroke-width="2"/>
+      <rect x="3" y="3" width="50" height="44" rx="5" fill="url(#cardThumbFuji)"/>
+      <text x="28" y="59" text-anchor="middle" fill="#F5B942" font-size="8" font-weight="700">富士</text>
+      <text x="28" y="70" text-anchor="middle" fill="#FFFFFF" font-size="9" font-weight="600">经典负片</text>
+    </g>
+
+    <!-- Card 3: 柯达 · Portra -->
+    <g transform="translate(138, 386)">
+      <rect x="0" y="0" width="56" height="74" rx="8" fill="#1C1C1E" stroke="#3A3A3C" stroke-width="1"/>
+      <rect x="3" y="3" width="50" height="44" rx="5" fill="url(#cardThumbKodak)"/>
+      <text x="28" y="59" text-anchor="middle" fill="#A1A1AA" font-size="8" font-weight="600">柯达</text>
+      <text x="28" y="70" text-anchor="middle" fill="#E5E5EA" font-size="9">Portra</text>
+    </g>
+
+    <!-- Card 4: Insta360 (partially clipped right) -->
+    <g transform="translate(200, 386)">
+      <rect x="0" y="0" width="42" height="74" rx="8" fill="#1C1C1E" stroke="#3A3A3C" stroke-width="1"/>
+      <rect x="3" y="3" width="36" height="44" rx="5" fill="url(#cardThumbInsta)"/>
+      <text x="21" y="59" text-anchor="middle" fill="#A1A1AA" font-size="7.5" font-weight="600">Insta360</text>
+      <text x="21" y="70" text-anchor="middle" fill="#E5E5EA" font-size="8.5">城市夜</text>
+    </g>
+
+    <!-- Right Fixed "更多 / +" Button -->
+    <g transform="translate(248, 396)">
+      <rect x="0" y="0" width="30" height="54" rx="10" fill="#262629" stroke="#48484A" stroke-width="1"/>
+      <text x="15" y="25" text-anchor="middle" fill="#FFFFFF" font-size="16" font-weight="600">+</text>
+      <text x="15" y="42" text-anchor="middle" fill="#A1A1AA" font-size="8.5">更多</text>
+    </g>
+
+    <!-- Centered Drawer Title & Collapse Indicator -->
+    <text x="144" y="484" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="600">色彩风格</text>
+    <path d="M138 493 L144 488 L150 493" fill="none" stroke="#8E8E93" stroke-width="1.4" stroke-linecap="round"/>
+
+    <!-- Bottom 3 Buttons remain accessible for immediate shooting -->
+    <rect x="28" y="514" width="46" height="46" rx="12" fill="#1C1C1E" stroke="#3A3A3C" stroke-width="1"/>
+    <circle cx="144" cy="537" r="31" fill="none" stroke="#F5B942" stroke-width="3"/>
+    <circle cx="144" cy="537" r="25" fill="#FFFFFF"/>
+
+    <circle cx="236" cy="537" r="22" fill="#1C1C1E" stroke="#F5B942" stroke-opacity="0.85" stroke-width="1.2"/>
+    <path d="M227 533 L227 529 L231 529 M241 529 L245 529 L245 533 M227 541 L227 545 L231 545 M241 545 L245 545 L245 541" fill="none" stroke="#F5B942" stroke-width="1.6" stroke-linecap="round"/>
+    <circle cx="236" cy="537" r="2" fill="#F5B942"/>
+
+    <rect x="108" y="594" width="72" height="3.5" rx="2" fill="#FFFFFF" fill-opacity="0.35"/>
+  </g>
+  <text x="576" y="738" text-anchor="middle" fill="#1D1D1F" font-size="13.5" font-weight="600">2. 风格弹窗展开（单列表厂牌标注 + 强度滑块 + 更多）</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="736" y1="410" x2="784" y2="410" stroke="#8E8E93" stroke-width="1.8"/>
+  <polygon points="784,405 794,410 784,415" fill="#8E8E93"/>
+  <text x="762" y="398" text-anchor="middle" fill="#6E6E73" font-size="11" font-weight="500">点「更多」</text>
+
+  <!-- ==================== SCREEN 3: 二级页「色彩风格库」（手动导入 + 联网获取） ==================== -->
+  <g transform="translate(812, 102)" filter="url(#deviceShadowLut)">
+    <rect x="0" y="0" width="288" height="612" rx="38" fill="#1C1C1E" stroke="#3A3A3C" stroke-width="2"/>
+    <rect x="6" y="6" width="276" height="600" rx="33" fill="#0A0A0A"/>
+
+    <!-- Status Bar -->
+    <text x="24" y="29" fill="#FFFFFF" font-size="11" font-weight="600">13:25</text>
+    <circle cx="144" cy="24" r="5.5" fill="#141414" stroke="#262626" stroke-width="1"/>
+    <text x="230" y="29" fill="#FFFFFF" font-size="10">5G</text>
+
+    <!-- Nav Header -->
+    <text x="22" y="62" fill="#FFFFFF" font-size="17">‹</text>
+    <text x="42" y="62" fill="#FFFFFF" font-size="15.5" font-weight="600">色彩风格库</text>
+    <rect x="184" y="45" width="84" height="24" rx="12" fill="#262629" stroke="#F5B942" stroke-opacity="0.65" stroke-width="1"/>
+    <text x="226" y="61" text-anchor="middle" fill="#F5B942" font-size="10.5" font-weight="600">+ 导入 .cube</text>
+
+    <!-- Segmented Switch: 我的风格 | 联网获取 -->
+    <rect x="18" y="80" width="252" height="32" rx="10" fill="#161618"/>
+    <text x="81" y="100" text-anchor="middle" fill="#8E8E93" font-size="11.5">我的风格 (7)</text>
+    <rect x="144" y="83" width="123" height="26" rx="8" fill="#2C2C2E"/>
+    <text x="205" y="100" text-anchor="middle" fill="#F5B942" font-size="11.5" font-weight="600">联网获取</text>
+
+    <!-- Brand Filter Chips -->
+    <rect x="18" y="122" width="42" height="22" rx="11" fill="#F5B942"/>
+    <text x="39" y="137" text-anchor="middle" fill="#111111" font-size="10" font-weight="700">全部</text>
+    <rect x="66" y="122" width="44" height="22" rx="11" fill="#1C1C1E"/>
+    <text x="88" y="137" text-anchor="middle" fill="#D1D1D6" font-size="10">富士</text>
+    <rect x="116" y="122" width="44" height="22" rx="11" fill="#1C1C1E"/>
+    <text x="138" y="137" text-anchor="middle" fill="#D1D1D6" font-size="10">柯达</text>
+    <rect x="166" y="122" width="58" height="22" rx="11" fill="#1C1C1E"/>
+    <text x="195" y="137" text-anchor="middle" fill="#D1D1D6" font-size="10">Insta360</text>
+    <rect x="230" y="122" width="40" height="22" rx="11" fill="#1C1C1E"/>
+    <text x="250" y="137" text-anchor="middle" fill="#D1D1D6" font-size="10">电影</text>
+
+    <!-- Online Catalog Cards (Rec.709 curated from GitHub/jsDelivr) -->
+    <!-- Item 1 -->
+    <rect x="18" y="156" width="252" height="72" rx="14" fill="#1C1C1E"/>
+    <rect x="28" y="166" width="52" height="52" rx="8" fill="url(#cardThumbFuji)"/>
+    <text x="90" y="184" fill="#F5B942" font-size="9.5" font-weight="600">富士 · Rec.709 直出</text>
+    <text x="90" y="200" fill="#FFFFFF" font-size="12.5" font-weight="600">Classic Chrome 经典正片</text>
+    <text x="90" y="216" fill="#8E8E93" font-size="9.5">人文扫街 · 阴影微青低饱和</text>
+    <rect x="212" y="179" width="48" height="24" rx="12" fill="#2C2C2E"/>
+    <text x="236" y="195" text-anchor="middle" fill="#8E8E93" font-size="10">已安装</text>
+
+    <!-- Item 2 -->
+    <rect x="18" y="238" width="252" height="72" rx="14" fill="#1C1C1E"/>
+    <rect x="28" y="248" width="52" height="52" rx="8" fill="url(#cardThumbInsta)"/>
+    <text x="90" y="266" fill="#6BBF86" font-size="9.5" font-weight="600">Insta360 · Rec.709 直出</text>
+    <text x="90" y="282" fill="#FFFFFF" font-size="12.5" font-weight="600">Urban Night 赛博夜色</text>
+    <text x="90" y="298" fill="#8E8E93" font-size="9.5">城市夜景 · 高光暖橘暗部冷青</text>
+    <rect x="212" y="261" width="48" height="24" rx="12" fill="#F5B942"/>
+    <text x="236" y="277" text-anchor="middle" fill="#111111" font-size="10" font-weight="700">下载</text>
+
+    <!-- Item 3 -->
+    <rect x="18" y="320" width="252" height="72" rx="14" fill="#1C1C1E"/>
+    <rect x="28" y="330" width="52" height="52" rx="8" fill="url(#cardThumbKodak)"/>
+    <text x="90" y="348" fill="#F5B942" font-size="9.5" font-weight="600">柯达 · Rec.709 直出</text>
+    <text x="90" y="364" fill="#FFFFFF" font-size="12.5" font-weight="600">Gold 200 日落暖金</text>
+    <text x="90" y="380" fill="#8E8E93" font-size="9.5">人像与晴天 · 柔和肤色与暖调</text>
+    <rect x="212" y="343" width="48" height="24" rx="12" fill="#F5B942"/>
+    <text x="236" y="359" text-anchor="middle" fill="#111111" font-size="10" font-weight="700">下载</text>
+
+    <!-- Local Import & Management Hint Card -->
+    <rect x="18" y="406" width="252" height="108" rx="14" fill="#141416" stroke="#2C2C2E" stroke-width="1"/>
+    <text x="30" y="428" fill="#FFFFFF" font-size="11.5" font-weight="600">手动导入与本地管理说明</text>
+    <text x="30" y="446" fill="#A1A1AA" font-size="9.5">• 支持网上下载的标准 .cube（17³ / 33³ / 65³）</text>
+    <text x="30" y="463" fill="#A1A1AA" font-size="9.5">• 导入时可手动标注厂牌（如富士 / Insta360）</text>
+    <text x="30" y="480" fill="#A1A1AA" font-size="9.5">• 在「我的风格」中支持排序、隐藏与删除</text>
+    <text x="30" y="497" fill="#F5B942" font-size="9.5">• 建议优先使用 Rec.709 直出创意 LUT</text>
+
+    <!-- Footer Source Attribution -->
+    <text x="144" y="544" text-anchor="middle" fill="#636366" font-size="9.5">在线源：GitHub 精选库（jsDelivr 国内加速）</text>
+
+    <rect x="108" y="594" width="72" height="3.5" rx="2" fill="#FFFFFF" fill-opacity="0.35"/>
+  </g>
+  <text x="956" y="738" text-anchor="middle" fill="#1D1D1F" font-size="13.5" font-weight="600">3. 二级页：色彩风格库（联网筛选下载 + 手动导入）</text>
+</svg>

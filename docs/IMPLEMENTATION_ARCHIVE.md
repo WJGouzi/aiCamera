@@ -1,7 +1,7 @@
 # aiCamera（构图搭子）实现与 PRD v1.1 比对归档
 
 > **归档日期**：2026-12-05  
-> **对照基线**：[PRD.md](./PRD.md)（v1.1 · vivo X200 Pro mini 专属版）  
+> **对照基线**：[PRD_v1.0.0.md](./v1.0.0/PRD_v1.0.0.md)（v1.0.0 · vivo X200 Pro mini 专属版）  
 > **当前版本状态**：已完成全量原生 Android 工程实现并多轮真机实测推送（vivo X200 Pro mini / `V2419A`）
 
 ---
