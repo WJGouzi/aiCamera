@@ -1005,11 +1005,11 @@ fun CameraScreen(
                         }
                     }
                     .navigationBarsPadding()
-                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                    .padding(top = 8.dp, bottom = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-            // 展开风格弹窗时在快门上方平滑切换显示色彩风格抽屉，并临时隐藏变焦条
+            // 展开风格弹窗时在快门上方通透悬浮展开，并临时隐藏变焦条
             if (isLutDrawerOpen) {
                 LutStyleDrawer(
                     styles = drawerStyles,
@@ -1040,32 +1040,36 @@ fun CameraScreen(
                 )
             } else {
                 // vivo 原生风格半圆弧形滚轮焦段条（支持 0.6x ~ 100x 硬件全倍率平滑滑动）
-                VivoZoomControl(
-                    currentZoom = currentZoom,
-                    minZoom = minZoom,
-                    maxZoom = maxZoom,
-                    expanded = isZoomDialExpanded,
-                    uiRotationDegrees = animatedUiRotation,
-                    onExpandedChange = { isZoomDialExpanded = it },
-                    onZoomChanged = { target ->
-                        currentZoom = controller.setZoomRatio(target)
-                    },
-                    onAnimateZoomTo = { target ->
-                        scope.launch {
-                            animateCameraTo(
-                                targetZoom = target,
-                                targetEv = controller.currentEvValue,
-                                durationMs = 420
-                            )
-                        }
-                    },
-                    onInteractionTick = { zoomInteractionTick++ }
-                )
+                Box(modifier = Modifier.padding(horizontal = 24.dp)) {
+                    VivoZoomControl(
+                        currentZoom = currentZoom,
+                        minZoom = minZoom,
+                        maxZoom = maxZoom,
+                        expanded = isZoomDialExpanded,
+                        uiRotationDegrees = animatedUiRotation,
+                        onExpandedChange = { isZoomDialExpanded = it },
+                        onZoomChanged = { target ->
+                            currentZoom = controller.setZoomRatio(target)
+                        },
+                        onAnimateZoomTo = { target ->
+                            scope.launch {
+                                animateCameraTo(
+                                    targetZoom = target,
+                                    targetEv = controller.currentEvValue,
+                                    durationMs = 420
+                                )
+                            }
+                        },
+                        onInteractionTick = { zoomInteractionTick++ }
+                    )
+                }
             }
 
             // 底部三键：相册 | 经典快门 | 帮我构图
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -1153,6 +1157,7 @@ fun CameraScreen(
                                     cropBox = effectiveCropBox,
                                     lut = activeCubeLut,
                                     lutIntensity = activeLutIntensity,
+                                    uiRotationDegrees = motionState.uiRotationDegrees,
                                     onSaved = { uri ->
                                         lastSavedUri = uri
                                         toastText = when {
@@ -1234,10 +1239,10 @@ fun CameraScreen(
             }
         }
 
-        // 3. 最高层级悬浮「色彩风格」入口：无论何种画幅，坐标永久固定在 4:3 取景窗右下角且不被手势层遮挡
+        // 3. 最高层级悬浮「色彩风格」入口：无边框无背景，坐标永久固定在 4:3 右下角；开启风格时直接高亮图标
         if (!isLutDrawerOpen && currentAdvice == null) {
             val isStyleActive = activeStyleItem != null
-            val btnSizeDp = 42.dp
+            val btnSizeDp = 40.dp
             val marginDp = 14.dp
             val btnSizePx = with(density) { btnSizeDp.toPx() }
             val marginPx = with(density) { marginDp.toPx() }
@@ -1254,12 +1259,6 @@ fun CameraScreen(
                     }
                     .size(btnSizeDp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.54f))
-                    .border(
-                        width = if (isStyleActive) 1.4.dp else 1.dp,
-                        color = if (isStyleActive) theme.accent else Color.White.copy(alpha = 0.36f),
-                        shape = CircleShape
-                    )
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         isLutDrawerOpen = true
@@ -1267,10 +1266,10 @@ fun CameraScreen(
             ) {
                 LutStyleIcon(
                     active = isStyleActive,
-                    color = Color.White.copy(alpha = 0.92f),
+                    color = Color.White.copy(alpha = 0.94f),
                     accentColor = theme.accent,
                     modifier = Modifier
-                        .size(22.dp)
+                        .size(23.dp)
                         .rotate(animatedUiRotation)
                 )
             }

@@ -187,13 +187,11 @@ fun LutLibraryScreen(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
                     .clickable(onClick = onBack)
-                    .padding(horizontal = 6.dp, vertical = 6.dp)
+                    .padding(horizontal = 4.dp, vertical = 6.dp)
             ) {
-                Text(
-                    text = "‹",
+                BackArrowIcon(
                     color = theme.textPrimary,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Normal
+                    modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(

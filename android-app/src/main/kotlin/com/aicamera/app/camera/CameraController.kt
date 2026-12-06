@@ -212,6 +212,7 @@ class CameraController(private val context: Context) {
         cropBox: NormalizedBox? = null,
         lut: CubeLut? = null,
         lutIntensity: Float = 1.0f,
+        uiRotationDegrees: Float = 0f,
         onSaved: (Uri) -> Unit,
         onError: (String) -> Unit
     ) {
@@ -224,7 +225,8 @@ class CameraController(private val context: Context) {
             .format(System.currentTimeMillis())
 
         val hasLut = lut != null && lutIntensity > 0.001f
-        if (cropBox == null && !hasLut) {
+        val needsOrientationFix = uiRotationDegrees != 0f
+        if (cropBox == null && !hasLut && !needsOrientationFix) {
             val contentValues = buildMediaStoreValues(name)
             val outputOptions = ImageCapture.OutputFileOptions.Builder(
                 context.contentResolver,
@@ -262,6 +264,7 @@ class CameraController(private val context: Context) {
                             cropBox = cropBox,
                             lut = if (hasLut) lut else null,
                             lutIntensity = lutIntensity,
+                            uiRotationDegrees = uiRotationDegrees,
                             displayName = name
                         )
                         mainExecutor.execute { onSaved(savedUri) }
@@ -295,6 +298,7 @@ class CameraController(private val context: Context) {
         cropBox: NormalizedBox?,
         lut: CubeLut?,
         lutIntensity: Float,
+        uiRotationDegrees: Float,
         displayName: String
     ): Uri {
         val orientation = ExifInterface(tempFile.absolutePath).getAttributeInt(
@@ -307,6 +311,7 @@ class CameraController(private val context: Context) {
 
         var cropped: Bitmap? = null
         var graded: Bitmap? = null
+        var orientedFinal: Bitmap? = null
         try {
             val afterCrop = if (cropBox != null) {
                 val w = upright.width
@@ -322,12 +327,22 @@ class CameraController(private val context: Context) {
                 upright
             }
 
-            val finalBitmap = if (lut != null && lutIntensity > 0.001f) {
+            val afterLut = if (lut != null && lutIntensity > 0.001f) {
                 CubeLutProcessor.applyToBitmap(afterCrop, lut, lutIntensity).also {
                     graded = it
                 }
             } else {
                 afterCrop
+            }
+
+            // 横屏/倒置拍摄时按握持重力朝向旋正物理像素，保证竖屏查看相册与左下角预览缩略图均为正向
+            val finalBitmap = if (uiRotationDegrees != 0f) {
+                val matrix = Matrix().apply { postRotate(-uiRotationDegrees) }
+                Bitmap.createBitmap(
+                    afterLut, 0, 0, afterLut.width, afterLut.height, matrix, true
+                ).also { orientedFinal = it }
+            } else {
+                afterLut
             }
 
             val resolver = context.contentResolver
@@ -348,6 +363,9 @@ class CameraController(private val context: Context) {
                 throw t
             }
         } finally {
+            if (orientedFinal != null && orientedFinal !== graded && orientedFinal !== cropped && orientedFinal !== upright) {
+                orientedFinal?.recycle()
+            }
             if (graded != null && graded !== cropped && graded !== upright) graded?.recycle()
             if (cropped != null && cropped !== upright) cropped?.recycle()
             if (upright !== decoded) decoded.recycle()

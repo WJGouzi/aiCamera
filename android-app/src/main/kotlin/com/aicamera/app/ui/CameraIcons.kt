@@ -296,3 +296,57 @@ fun LutStyleIcon(
         drawSparkle(w * 0.80f, h * 0.56f, w * 0.075f, mainColor.copy(alpha = 0.82f))
     }
 }
+
+/**
+ * 几何居中左返回箭头矢量图标（替代文字 "‹"，避免基线偏移不居中）
+ */
+@Composable
+fun BackArrowIcon(
+    color: Color,
+    modifier: Modifier = Modifier.size(20.dp)
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = 2.0.dp.toPx()
+        val path = Path().apply {
+            moveTo(w * 0.64f, h * 0.20f)
+            lineTo(w * 0.32f, h * 0.50f)
+            lineTo(w * 0.64f, h * 0.80f)
+        }
+        drawPath(
+            path = path,
+            color = color,
+            style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+}
+
+/**
+ * 几何居中加号矢量图标
+ */
+@Composable
+fun PlusIcon(
+    color: Color,
+    modifier: Modifier = Modifier.size(16.dp)
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = 1.8.dp.toPx()
+        drawLine(
+            color = color,
+            start = Offset(w * 0.22f, h * 0.50f),
+            end = Offset(w * 0.78f, h * 0.50f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = color,
+            start = Offset(w * 0.50f, h * 0.22f),
+            end = Offset(w * 0.50f, h * 0.78f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round
+        )
+    }
+}

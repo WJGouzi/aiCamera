@@ -143,15 +143,19 @@ fun SettingsScreen(
                 .height(52.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "‹",
-                color = theme.textPrimary,
-                fontSize = 26.sp,
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
+                    .size(32.dp)
                     .clip(CircleShape)
                     .clickable(onClick = onBack)
-                    .padding(end = 14.dp, top = 2.dp, bottom = 2.dp)
-            )
+            ) {
+                BackArrowIcon(
+                    color = theme.textPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = "相机设置",
                 color = theme.textPrimary,
