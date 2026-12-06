@@ -1,6 +1,6 @@
 # 构图搭子（aiCamera）Git 版本与分支管理路线
 
-> **当前基线**：已封版 **`v1.0.0`**，**`v1.0.1`**（阶段 1 `feat/lut-style` 已合并至 `main`；阶段 2 `feat/ai-composition-v2` 已完成开发与真机联调，待 `--no-ff` 合并并打 `v1.0.1` Tag 封版）  
+> **当前基线**：已封版 **`v1.0.1`**（历史基线 `v1.0.0`），`feat/lut-style` 与 `feat/ai-composition-v2` 均已合入 `main` 并清理  
 > **适用范围**：`main` 主干保护、特性开发、真机热修、版本封版与 Tag 发布
 
 ---
@@ -39,21 +39,19 @@ hotfix/*      ──────────────────────
 
 ## 3. 各阶段 Git 标准操作流程
 
-### 阶段 A：V1.0 封版（已完成）
-- `v1.0.0` 已打 Tag 归档；`v1.0.1` 阶段 1（`feat/lut-style`）已按 `--no-ff` 合并入 `main`（`c5aa62d`）并清理旧分支。
+### 阶段 A & B：V1.0.0 / V1.0.1 封版（已完成）
+- `v1.0.0` 已打 Tag 归档；`v1.0.1` 阶段 1（`feat/lut-style`）与阶段 2（`feat/ai-composition-v2`）均已按 `--no-ff` 合并入 `main`，清理功能分支并打 `v1.0.1` 附注 Tag 发布。
 
-### 阶段 B：日常迭代与 `v1.0.1` 收口流程
-1. 在 `feat/ai-composition-v2` 确认单测（`:photo-advisor-core:test`）与 Android 构建（`:android-app:assembleDebug`）全绿，按功能模块提交；
-2. 切回 `main` 执行 `--no-ff` 合并并删除功能分支：
+### 阶段 B（后续日常迭代）：从 `main` 切功能/修复分支
+每次开始新改动前，不直接在 `main` 上提交，统一从最新 `main` 切分支：
 ```bash
 git checkout main
-git merge --no-ff feat/ai-composition-v2
-git branch -d feat/ai-composition-v2
-```
-3. 提交 `v1.0.1` 封版文档与 Tag 并推送：
-```bash
-git tag -a v1.0.1 -m "Release v1.0.1"
-git push origin main --tags
+git pull origin main
+git checkout -b feat/xxx   # 或 fix/xxx
+# 开发验证后合并回 main 并删除功能分支
+git checkout main
+git merge --no-ff feat/xxx
+git branch -d feat/xxx
 ```
 
 ### 阶段 C：下一个版本封版（如 `v1.1.0`）

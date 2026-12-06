@@ -2,7 +2,7 @@
 
 > **文档版本**：`v1.0.1`  
 > **基线版本**：`v1.0.0`（已封版，归档于 [PRD_v1.0.0.md](../v1.0.0/PRD_v1.0.0.md)）  
-> **文档状态**：**已实现并完成真机联调验收**（开发期间全部变更已同步入档，待执行 `v1.0.1` 合并与打 Tag 封版）  
+> **文档状态**：**已封版**（`v1.0.1` 阶段 1 与阶段 2 已全量合入 `main` 并打 Tag 发布，全部变更均已同步落档）  
 > **目标机型（优先适配）**：vivo X200 Pro mini（6.31" 纯平直屏，2640×1216 / 19.5:9，蔡司焦段 `0.6x / 1x / 2x / 3x`）  
 > **技术原则**：Android 原生独立运行 · 零自建后端 · 去 GMS · 断网可用基础拍摄与本地风格
 
@@ -272,4 +272,4 @@ data class PhotoAdvice(
 | 2026-12-06 | `v1.0.1` | 阶段 2 `reposition` 误分类兜底纠正：在 `CompositionGeometryEngine` 增加二维平移语义识别，当模型把「向左/右/上/下移动机身/镜头」错标为 `action_type="reposition"` 时自动提升为 `pan` 并恢复圆环对位引导，同步强化 `PromptBuilder` 中 `pan` 与 `reposition` 的界线，消除切换进阶方案偶发丢失引导圆环的问题 | 已同步 |
 | 2026-12-06 | `v1.0.1` | 全量 PRD 复盘与文档收口：逐项核验 `F-06 ~ F-11` 代码实现、14 项核心单元测试、6 款内置 LUT 与 `lut-catalog`（12 厂牌 35 款 `.cube`）一致性，并同步更新 PRD 第 3/4 节契约、[ARCHITECTURE_v1.0.1.md](./ARCHITECTURE_v1.0.1.md)、[README.md](../../README.md)、[ROADMAP.md](../ROADMAP.md) 及 [IMPLEMENTATION_ARCHIVE.md](../IMPLEMENTATION_ARCHIVE.md) | 已同步 |
 
-> **下一步**：`v1.0.1` 阶段 1 与阶段 2 已全部完成开发、单测与真机验收，待将 `feat/ai-composition-v2` 按 `--no-ff` 合并回 `main` 后打 `v1.0.1` 发布 Tag 并推送远端。
+> **版本状态**：**`v1.0.1` 已正式封版发布**（阶段 1 `feat/lut-style` 与阶段 2 `feat/ai-composition-v2` 均已合并回 `main` 并打 `v1.0.1` 附注 Tag）。

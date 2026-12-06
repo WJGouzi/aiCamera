@@ -3,7 +3,7 @@
 一款面向国内用户的 **vivo X200 Pro mini 专属适配** 极简 AI 拍照与 3D LUT 调色辅助 App（Android 原生独立运行，零自建后端、去 GMS）。
 
 ## 文档与原型导航
-- 当前版本（`v1.0.1` · 已完成开发与真机验收）：[PRD_v1.0.1.md](./docs/v1.0.1/PRD_v1.0.1.md) ｜ [ARCHITECTURE_v1.0.1.md](./docs/v1.0.1/ARCHITECTURE_v1.0.1.md)
+- 当前封版版本（`v1.0.1` · 已封版）：[PRD_v1.0.1.md](./docs/v1.0.1/PRD_v1.0.1.md) ｜ [ARCHITECTURE_v1.0.1.md](./docs/v1.0.1/ARCHITECTURE_v1.0.1.md)
 - 已封版基线（`v1.0.0`）：[PRD_v1.0.0.md](./docs/v1.0.0/PRD_v1.0.0.md) ｜ [ARCHITECTURE_v1.0.0.md](./docs/v1.0.0/ARCHITECTURE_v1.0.0.md)
 - 版本比对归档与目录索引：[IMPLEMENTATION_ARCHIVE.md](./docs/IMPLEMENTATION_ARCHIVE.md)
 - 分支与发布路线：[ROADMAP.md](./docs/ROADMAP.md)
