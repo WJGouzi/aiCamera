@@ -64,7 +64,11 @@ data class FrameMeta(
     val shadowRatio: Float = 0.0f,
     val rollDegrees: Float = 0.0f,
     val viewfinderAspect: Float = 0.75f,
-    val lockedAspectLabel: String = ""
+    val lockedAspectLabel: String = "",
+    // v1.0.1 新增端侧免费先验 & 本地风格摘要
+    val detectedFaces: List<NormalizedBox> = emptyList(),
+    val lightingSummary: String = "",
+    val installedLutTags: List<String> = emptyList()
 )
 
 @Serializable
@@ -81,8 +85,29 @@ data class NormalizedPoint(
     val y: Float
 )
 
+@Serializable
+data class DistractorHint(
+    val box: NormalizedBox,
+    val label: String
+)
+
+data class CompositionPlan(
+    val title: String,
+    val rule: String = "rule_of_thirds",
+    val cropBox: NormalizedBox,
+    val aspectRatio: String = "3:4",
+    val zoomRatio: Float,
+    val evDelta: Float,
+    val focusPoint: NormalizedPoint,
+    val moveHint: String,
+    val plainParamSummary: String,
+    val targetPanX: Float = 0f,
+    val targetPanY: Float = 0f,
+    val actionType: String = "pan"
+)
+
 /**
- * 经过安全校验和“大白话翻译”后的最终拍摄建议
+ * 经过安全校验、几何算框和“大白话翻译”后的最终拍摄建议（兼容 v1 与 v2 双方案）
  */
 data class PhotoAdvice(
     val cropBox: NormalizedBox,
@@ -94,5 +119,34 @@ data class PhotoAdvice(
     val plainParamSummary: String,
     val usageTokens: Int,
     val latencyMs: Long,
-    val modelUsed: String
-)
+    val modelUsed: String,
+    // v1.0.1 AI v2 扩展字段
+    val sceneType: String = "general",
+    val subjectName: String = "",
+    val diagnosis: String = "",
+    val lightingTip: String = "",
+    val distractor: DistractorHint? = null,
+    val recommendedLutId: String? = null,
+    val primaryPlan: CompositionPlan? = null,
+    val altPlan: CompositionPlan? = null,
+    val targetPanX: Float = 0f,
+    val targetPanY: Float = 0f,
+    val actionType: String = "pan",
+    val debugRawJson: String = ""
+) {
+    fun withActivePlan(useAlt: Boolean): PhotoAdvice {
+        val target = if (useAlt && altPlan != null) altPlan else primaryPlan ?: return this
+        return copy(
+            cropBox = target.cropBox,
+            aspectRatio = target.aspectRatio,
+            zoomRatio = target.zoomRatio,
+            evDelta = target.evDelta,
+            focusPoint = target.focusPoint,
+            moveHint = target.moveHint,
+            plainParamSummary = target.plainParamSummary,
+            targetPanX = target.targetPanX,
+            targetPanY = target.targetPanY,
+            actionType = target.actionType
+        )
+    }
+}

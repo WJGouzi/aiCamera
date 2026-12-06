@@ -2,7 +2,7 @@
 
 > **文档版本**：`v1.0.1`  
 > **基线版本**：`v1.0.0`（已封版，归档于 [PRD_v1.0.0.md](../v1.0.0/PRD_v1.0.0.md)）  
-> **文档状态**：**已审批通过**（原则上同意；实际开发中如有变更，经统筹确认后需同步更新本 PRD）  
+> **文档状态**：**已实现并完成真机联调验收**（开发期间全部变更已同步入档，待执行 `v1.0.1` 合并与打 Tag 封版）  
 > **目标机型（优先适配）**：vivo X200 Pro mini（6.31" 纯平直屏，2640×1216 / 19.5:9，蔡司焦段 `0.6x / 1x / 2x / 3x`）  
 > **技术原则**：Android 原生独立运行 · 零自建后端 · 去 GMS · 断网可用基础拍摄与本地风格
 
@@ -118,27 +118,27 @@
    - 自动提炼结构化光线特征（如 `BACKLIT_CENTER_DARK` 逆光主体偏暗、`HIGHLIGHT_TOP` 顶部天空过亮、`SIDE_CONTRAST` 强侧光比），用极短文本写入 User Prompt，让视觉模型精准给出提亮/压暗或侧转借光建议。
 
 ### 3.3 内核重构：大模型语义诊断 + 端侧摄影几何引擎
-1. **大模型输出结构升级（单次请求完成）**：
-   - System Prompt 仍严格约束纯 JSON 输出与禁止点评外貌/指导摆拍，但字段从“直接给框”升级为“**场景语义 + 诊断原因 + 双方案策略**”：
-     - `scene_type`：大模型**自动识别**场景（`portrait` / `landscape` / `food` / `architecture` / `street` / `still_life`），驱动对应构图规则（本版不在首页暴露手动切换按钮）；
-     - `subject_box`：核心主体紧致外接框 `[x1, y1, x2, y2]`；
-     - `subject_facing`：主体朝向或视线方向（`left / right / center / up / none`），用于人物/宠物行进方向自动多留呼吸空间；
-     - `distractor`：最影响画面的单个主要干扰物（含 `box` 与 6 字以内短标签，如 `"右下杂物"`、`"头顶电线"`，无则 `null`）；
-     - `diagnosis`：14 字以内一句话核心诊断（解释“为什么要这样调”，如 `"右下杂物穿帮"`、`"逆光主体略偏暗"`）；
-     - `lighting_tip`：可选用光/机位/时机微调（如 `"略蹲仰拍避杂物"`、`"侧转少许借窗光"`）；
-     - `recommended_lut`：从 User Prompt 附带的**用户当前本地已安装 LUT 清单**中择优推荐 1 项 ID（若原图最佳或无匹配则为空）；
-     - `plans`：包含 `primary`（方案 1 · 经典稳妥）与 `alt`（方案 2 · 进阶出片，如长焦极简特写或留白构图），各自携带 `rule`（三分/居中/对角/留白）、`zoom_ratio`、`ev_delta`、`move_hint`（14 字内大白话，可融合机位与用光指令）。
+1. **大模型输出结构升级（单次请求完成，`0~1000` 整数坐标 + 动作语义分类）**：
+   - System Prompt 仍严格约束纯 JSON 输出与禁止点评外貌/指导摆拍，坐标采用主流视觉模型最准确的 **`0~1000` 整数归一化**（同时向后兼容 `0~1` 浮点与 v1 协议）：
+     - `scene_type`：大模型**自动识别**场景（`portrait` / `landscape` / `food` / `architecture` / `street` / `still_life`），不在首页暴露手动切换按钮；
+     - `subject_name` & `subject_box`：先用 2~6 字点明核心主体再定位其紧致外接框 `[x1, y1, x2, y2]`，并随用户锁定画幅（`16:9` / `9:16` / `4:3` / `1:1`）在 User Prompt 注入上下/左右防切边物理约束；
+     - `subject_facing`：主体朝向或视线方向（`left / right / center / up / none`），用于朝向侧自动留白；
+     - `distractor`：检查四边（亮屏/窗户/支架/路人等）标出最影响画面的边缘干扰物（`box` + 6 字内 `label`），建议平移时兼顾对侧边缘；
+     - `diagnosis`：12 字以内一句话核心诊断（解释“为什么要这样调”）；
+     - `lighting_tip`：可选用光/机位/时机微调（逆光窗前场景强制优先正 EV 提亮主体而非压暗）；
+     - `recommended_lut`：从 User Prompt 附带的**用户当前本地已安装 LUT 清单**中择优推荐 1 项 ID（白名单校验严禁幻觉编造）；
+     - `plans`：包含 `primary`（方案 1 · 经典）与 `alt`（方案 2 · 进阶），各自携带 `strategy`（`thirds_left / thirds_right / center / tight_clean / wide_space`）、目标 `crop_box`、`zoom_ratio`（优先 `0.6 / 1.0 / 1.5 / 2.0 / 3.0`）、`ev_delta`、`action_type`（`pan` 二维平移动环 / `zoom_only` 纯变焦调光 / `reposition` 蹲拍退后换角度 / `ready` 已就绪）与 14 字内大白话 `move_hint`。
 2. **端侧确定性几何引擎 `CompositionGeometryEngine`（位于 `photo-advisor-core`）**：
-   - 综合输入：`subject_box`、Camera2 硬件 `faces`（人像防切头最高优先级保护）、`subject_facing`（朝向侧加权留白）、`distractor.box`（优先排除出框或通过推荐切焦段避让）、`lockedAspectLabel`（严格锁定当前画幅比例）；
-   - 输出最终严格自洽的 `cropBox`、`zoomRatio`、`focusPoint` 与方向引导矢量——**彻底消除“框与方向文字打架”以及“放大后切掉主体头部”的问题**。
+   - **主体占比安全焦段与 16:9 防切头硬边界**：结合主体/人脸真实占屏比与视觉 `crop_box` 计算安全上限（`subjH/W >= 62%` 时完整态禁止盲目放大裁头，移除原先固定 `2.5x` 锁死，支持大留白 `0.6x` 退焦与 `1.5x/2.0x` 干净局部特写）；
+   - **解耦平移向量 `targetPanX/Y` 与语义纠偏**：分离取景框渲染与二维平移引导矢量，防止大画幅框被 `[0.02, 0.98]` 边界夹回中心导致“建议刚出即误报到位”；同时对把横向/纵向平移错标为 `reposition` 的模型响应自动提升为 `pan`；
+   - **双方案原点 A 统一校准 + 施密特迟滞防抖**：任意时刻切换 `方案1 ↔ 方案2`，非 `reposition` 方案统一先退回 `refZoom` 并用 `FrameTracker` 实测相对初始帧 `refLuma` 的实际偏移（要求重叠度 `>= 48%`、`ZNCC >= 0.60`、次高远峰差值 `>= 0.08` 及 `ALIGNING` 3D 陀螺仪朝向锚定），`ALIGNING -> ZOOMING` 需持续对准稳住 `350ms`，`READY` 需等变焦/AE 收敛 `350ms` 并采用 `0.095 / 0.050` 施密特迟滞门限与单次震动反馈，彻底消除多假坐标和闪烁。
 3. **Token 与耗时预算**：
-   - 发送给模型本地已安装风格时仅传紧凑短 ID 与标签列表（约 30~50 tokens）；
-   - 模型总 Output 控制在约 `140~200 tokens`（较 `v1.0.0` 仅多约 50~80 tokens），仍通过 `enable_thinking: false` 与 `512px/768px` 压缩保持单次 1.2~2.2s 流畅直连体验。
+   - 本地已安装风格仅传紧凑短 ID 与标签列表（约 30~50 tokens）；
+   - `OpenAiVisionClient` 设置 `max_tokens = 560`、默认 `qwen3-vl-plus` 与 `enable_thinking: false`，单次请求端到端约 `1.2~2.2s`；本机私有目录留存脱敏 `files/last_ai_response.txt` 与 `files/last_ai_trace.txt` 便于真机排查。
 
-#### 核心数据契约草案（`photo-advisor-core`）
+#### 核心数据契约（`photo-advisor-core` 实际落地契约）
 ```kotlin
 data class FrameMeta(
-    // v1.0.0 已有字段保持兼容
     val currentZoom: Float = 1.0f,
     val minZoom: Float = 0.6f,
     val maxZoom: Float = 10.0f,
@@ -148,38 +148,53 @@ data class FrameMeta(
     val rollDegrees: Float = 0.0f,
     val viewfinderAspect: Float = 0.75f,
     val lockedAspectLabel: String = "",
-    // v1.0.1 新增端侧免费先验 & 本地风格摘要
+    // v1.0.1 端侧免费先验 & 本地风格摘要
     val detectedFaces: List<NormalizedBox> = emptyList(),
-    val lightingSummary: String = "",          // 如 "逆光主体偏暗" / "光比均衡"
-    val installedLutTags: List<String> = emptyList() // 如 ["fuji_cc:富士经典负片", ...]
+    val lightingSummary: String = "",
+    val installedLutTags: List<String> = emptyList()
 )
 
-data class DistractorHint(
-    val box: NormalizedBox,
-    val label: String // 如 "右下杂物"
-)
+data class DistractorHint(val box: NormalizedBox, val label: String)
 
 data class CompositionPlan(
-    val title: String,            // "经典" / "进阶"
+    val title: String,                    // "经典" / "进阶"
+    val rule: String = "rule_of_thirds",
     val cropBox: NormalizedBox,
-    val aspectRatio: String,
+    val aspectRatio: String = "3:4",
     val zoomRatio: Float,
     val evDelta: Float,
     val focusPoint: NormalizedPoint,
-    val moveHint: String,         // 主指令（融合机位/视角/用光建议）
-    val plainParamSummary: String // 如 "3:4构图 · 切2x · 稍微压暗"
+    val moveHint: String,
+    val plainParamSummary: String,
+    val targetPanX: Float = 0f,
+    val targetPanY: Float = 0f,
+    val actionType: String = "pan"        // pan | zoom_only | reposition | ready
 )
 
-data class PhotoAdviceV2(
-    val sceneType: String,
-    val diagnosis: String,               // 一句话诊断原因
-    val distractor: DistractorHint?,     // 可选干扰物避坑框
-    val recommendedLutId: String?,       // 可选推荐的本地 LUT ID
-    val primaryPlan: CompositionPlan,    // 方案 1 · 经典
-    val altPlan: CompositionPlan?,       // 方案 2 · 进阶
+// 向后兼容 v1/v2，支持 withActivePlan(useAlt) 一键切换双方案
+data class PhotoAdvice(
+    val cropBox: NormalizedBox,
+    val aspectRatio: String = "3:4",
+    val zoomRatio: Float,
+    val evDelta: Float,
+    val focusPoint: NormalizedPoint,
+    val moveHint: String,
+    val plainParamSummary: String,
     val usageTokens: Int,
     val latencyMs: Long,
-    val modelUsed: String
+    val modelUsed: String,
+    val sceneType: String = "general",
+    val subjectName: String = "",
+    val diagnosis: String = "",
+    val lightingTip: String = "",
+    val distractor: DistractorHint? = null,
+    val recommendedLutId: String? = null,
+    val primaryPlan: CompositionPlan? = null,
+    val altPlan: CompositionPlan? = null,
+    val targetPanX: Float = 0f,
+    val targetPanY: Float = 0f,
+    val actionType: String = "pan",
+    val debugRawJson: String = ""
 )
 ```
 
@@ -218,14 +233,14 @@ data class PhotoAdviceV2(
 ## 4. 功能清单、分阶段开发路线与验收标准
 
 ### 4.1 v1.0.1 功能清单（`F-06 ~ F-11`）
-| 编号 | 模块 | 核心能力 | 优先级 | 验收标准 |
+| 编号 | 模块 | 核心能力 | 优先级 | 验收标准与当前状态 |
 | :--- | :--- | :--- | :---: | :--- |
-| **F-06** | LUT 渲染引擎 | OpenGL ES 3.0 `GL_TEXTURE_3D` 实时预览 + 全像素成片（EXIF 旋正/裁切/LUT 映射）+ 强度混合 + AI 分析原始帧隔离 | P0 | vivo X200 Pro mini 真机预览满帧流畅不发热卡顿；拍照成片与取景器色调、画幅、强度 100% 一致；开启强黑白/高偏色 LUT 时 AI 构图仍准确识别亮暗与主体 |
-| **F-07** | 风格入口与弹窗 | 4:3 右下角 vivo 风格纯图标入口 + 快门上方单列表横向卡片弹窗（强度滑块 + 厂牌/风格名标注 + 右侧「更多」按钮） | P0 | 4:3/1:1/16:9/全屏均无按钮重叠；弹窗展开时可直接按快门拍照；点击空白处顺畅收起并恢复变焦条 |
-| **F-08** | 色彩风格库二级页 | SAF 手动导入 `.cube`（17³/33³/65³）+ 厂牌标签编辑/排序/隐藏/删除 + GitHub/jsDelivr 精选 Rec.709 在线风格按厂牌筛选与下载 | P0 | 导入常见富士/Insta360 `.cube` 文件即刻生效；离线状态预置风格 100% 可用；联网下载落盘后自动同步至首页弹窗 |
-| **F-09** | 端侧硬件先验 | Camera2 硬件人脸框检测 + YUV 九宫格分区测光与逆光/侧光摘要 | P1 | 零 GMS 依赖、0 Token 消耗；逆光人像场景能准确输出 `BACKLIT` 等光线摘要与人脸坐标 |
-| **F-10** | AI 构图 v2 内核与 UI | 大模型语义诊断 + `CompositionGeometryEngine` 算框 + 1.5s 干扰物闪现 + 方案1/方案2切换 + 分层建议卡 + LUT 一键试色联动 | P0 | 横竖屏建议卡与干扰物标签方向正确；框与移动指令 100% 自洽；切换方案2自动平滑变焦；点击「试一下」实时换 LUT 且可还原 |
-| **F-11** | A/B 质量评测工具 | `BatchPhotoEvaluator` 同模型 `v1.0.0 vs v1.0.1` 批测对比图与 `ab_report.html` | P1 | 电脑端一行 `./gradlew :photo-advisor-core:run` 产出左右对比图与量化指标报告，单测全绿 |
+| **F-06** | LUT 渲染引擎 | OpenGL ES 3.0 `GL_TEXTURE_3D` 实时预览 + 全像素成片（EXIF 旋正/裁切/LUT 映射/横屏朝向像素旋正）+ 强度混合 + AI 分析离屏 FBO 原始帧隔离 | P0 | **已验收**：vivo X200 Pro mini 满帧预览与成片色调/画幅一致；6 款预置 `.cube`（`17³`）全量校验通过 |
+| **F-07** | 风格入口与弹窗 | 固定 4:3 右下角无框 vivo「魔法棒」入口 + 快门上方通透无框悬浮抽屉（圆形强度滑块 + 1:1 方形图文叠层卡片 + 右上角圆形 `+` 入口，无底部箭头） | P0 | **已验收**：`4:3/1:1/16:9/全屏` 下入口坐标固定无重叠，展开可直按快门 |
+| **F-08** | 色彩风格库二级页 | SAF 多选导入 `.cube`（17³~65³）+ 厂牌标签编辑/置顶/删除（无隐藏开关）+ 12 厂牌 35 款 Rec.709 在线库（本机缓存+下拉刷新）+ 主题适配分屏预览浮层 + 1 秒胶囊 Toast | P0 | **已验收**：`lut-catalog`（v2，12 厂牌 35 `.cube`）全部解析通过，离线与在线缓存体验闭环 |
+| **F-09** | 端侧硬件先验 | Camera2 硬件人脸框检测 + YUV 九宫格分区测光与逆光/侧光摘要 | P1 | **已验收**：零 GMS 依赖、0 Token 消耗，`BACKLIT`/人脸矩形正常注入 Prompt |
+| **F-10** | AI 构图 v2 内核与 UI | `0~1000` 整数语义诊断 + `CompositionGeometryEngine`（占比安全焦段/防切头/`action_type`）+ 1.5s 干扰物框 + 原点统一双方案切换 + LUT 试色联动 + 施密特迟滞防抖 | P0 | **已验收**：`:photo-advisor-core:test` 14/14 全部通过；真机横竖屏与双方案切换联调闭环 |
+| **F-11** | A/B 质量评测工具 | `BatchPhotoEvaluator` 同模型 `v1.0.0 vs v1.0.1` `--ab` 左右并排画框对比图与 `ab_report.html` | P1 | **已验收**：`./gradlew :photo-advisor-core:run` 与 `--ab` 管线编译与命令行入口验证通过 |
 
 ### 4.2 分阶段研发排期建议
 - **阶段 1（拍照风格 LUT 体系 · F-06 / F-07 / F-08）**：
@@ -248,5 +263,13 @@ data class PhotoAdviceV2(
 | 2026-12-06 | `v1.0.1` | 阶段 1 UI 与横屏体验整改：1）风格入口去边框与背景，激活直接高亮；2）二级页返回改为纯矢量图标居中对齐；3）风格弹窗改为无外框通透悬浮 + 极简圆形滑块 + 1:1 方形图卡 + 右上角圆形 `+` 入口，并移除底部箭头；4）横屏拍照成片按重力朝向旋正保存，便于竖屏相册与预览缩略图正向查看 | 已同步 |
 | 2026-12-06 | `v1.0.1` | 阶段 1 风格库体验升级：1）在线库扩充至 12 厂牌 35 款 Rec.709 风格；2）新增点击风格弹出主题适配「原图 ｜ 效果」分屏对比预览浮层（支持按住看全幅）；3）在线清单增加本机持久化缓存秒开与下拉刷新（Pull-to-Refresh） | 已同步 |
 | 2026-12-06 | `v1.0.1` | 阶段 1 风格库细节打磨：1）移除「我的风格」右侧小尺寸「弹窗显示」开关，已安装风格全部默认进入首页抽屉；2）导入/下载/下拉刷新提示改为底部主题适配悬浮胶囊 Toast，1 秒后自动移除 | 已同步 |
+| 2026-12-06 | `v1.0.1` | 阶段 2 AI 构图 v2 完成（分支 `feat/ai-composition-v2`）：实装 Camera2 硬件人脸与 YUV 九宫格分区测光、`CompositionGeometryEngine` 算框、1.5s 干扰物虚线标注、分层双方案建议卡与 LUT 试色、以及 `BatchPhotoEvaluator --ab`；工程中将 `PhotoAdviceV2` 直接并入向后兼容的 `PhotoAdvice`（附 `withActivePlan` 切换） | 已同步 |
+| 2026-12-06 | `v1.0.1` | 阶段 2 真机修复（双方案与到位动效）：1）`CompositionGeometryEngine` 放开横屏 `16:9`/`FULL` 画幅比例上限并改为按主体与人脸实际占比动态计算安全焦段（移除固定 `2.5x` 锁死，保留偏移框引导并支持 `0.6x` 大留白等差异化进阶方案）；2）修复 `ALIGNING -> ZOOMING` 协程自取消与双方案来回切换状态竞态，统一通过 GL 离屏 FBO 低分辨率原始帧驱动 `FrameTracker` 对齐与防漂移检测，恢复 `v1.0.0` 翠绿涟漪与震动到位动效 | 已同步 |
+| 2026-12-06 | `v1.0.1` | 阶段 2 引导偏移向量解耦优化：`CompositionGeometryEngine` 新增独立物理平移目标向量 `targetPanX/Y`（按三分法/大留白/人脸位置/干扰物避让计算真实移镜量，并限制偏置取景框最大宽高以免大框被屏幕边界夹回 `(0.5, 0.5)`），解决建议刚出来即误报「已精准到位」的问题；区分「已精准到位，直接按快门」（移镜对准后）与「构图已就绪，可直接拍」（仅调焦/曝光场景），并将诊断日志切换至 `Log.i` 便于真机排查 | 已同步 |
+| 2026-12-06 | `v1.0.1` | 阶段 2 v2.1 视觉裁剪与稳定性升级：1）`PromptBuilder` 新增各方案独立干净取景框 `target_box` 协议并提高 `maxTokens=560`，杂乱桌面/室内主动给紧致裁切配合 `1.5x/2.0x` 排除边缘杂物、逆光场景优先正 EV 提亮主体；`CompositionGeometryEngine` 以 `target_box` 为起点算框并与 `targetPanX/Y` 像素级对齐，不再重膨回 `[0.03..0.97]` 全屏；2）对准接力增加 `350ms` 持续稳态停留门槛与迟滞防抖，`READY` 基准采集延迟至 `350ms` 等变焦/AE 收敛，非光学拉近就绪态保留 `adviceBox` 遮罩以展示避杂裁切；3）增加本机脱敏诊断追踪文件 `files/last_ai_trace.txt` 适配 OriginOS 排查；4）`FrameTracker` 加严单峰唯一性锁定（最小重叠 `48%`、搜索上限 `44%`、`ZNCC >= 0.60` 且次高远峰差值 `>= 0.08`）并叠加 `ALIGNING` 3D 陀螺仪朝向锚定（偏航/俯仰飘离 `> 22°` 或 `READY > 9°` 即判定偏离），彻底杜绝多个假空间坐标误触发到位 | 已同步 |
+| 2026-12-06 | `v1.0.1` | 阶段 2 v2.2 构图架构与横屏体验重构：1）Prompt 升级至原生 `0~1000` 整数坐标并新增 `subject_name` 与 `action_type`（`pan` / `zoom_only` / `reposition` / `ready`），针对横屏 `16:9` 增加上下视野防切头提示，逆光窗前场景禁止负 EV；2）`CompositionGeometryEngine` 实装主体占比安全焦段硬约束（`subjH/W >= 62%` 禁止完整态放大裁头）与竖向防切头锁（大跨度主体 `idealY=0.50` + 非特写必全包 `mergedSubject`），彻底解决横屏 `16:9` 切头与 `reposition`（下蹲/换机位）误套二维圆环引导的问题；3）`READY` 改为施密特双门限滞回（`0.095` 退出 / `0.050` 回锁）与单次触感反馈，修复横屏右缘 EV 条与提示胶囊重叠，并新增 `files/last_ai_response.txt` 独立留存最后一次原始 AI JSON 诊断 | 已同步 |
+| 2026-12-06 | `v1.0.1` | 阶段 2 双方案空间原点统一与双向避杂强化：1）所有非 `reposition` 方案切换时统一先退回 `refZoom` 并实测当前手机相对初始帧 `refLuma` 的实际空间位移 `liveShift`，以 `plan.targetPan + liveShift` 决定回正引导或直接变焦就绪，彻底消除方案间切换导致的原点漂移误判；2）`PromptBuilder` 增加四边干扰物双向校验约束，防止躲避一侧杂物时将另一侧亮屏/杂物带入画内 | 已同步 |
+| 2026-12-06 | `v1.0.1` | 阶段 2 `reposition` 误分类兜底纠正：在 `CompositionGeometryEngine` 增加二维平移语义识别，当模型把「向左/右/上/下移动机身/镜头」错标为 `action_type="reposition"` 时自动提升为 `pan` 并恢复圆环对位引导，同步强化 `PromptBuilder` 中 `pan` 与 `reposition` 的界线，消除切换进阶方案偶发丢失引导圆环的问题 | 已同步 |
+| 2026-12-06 | `v1.0.1` | 全量 PRD 复盘与文档收口：逐项核验 `F-06 ~ F-11` 代码实现、14 项核心单元测试、6 款内置 LUT 与 `lut-catalog`（12 厂牌 35 款 `.cube`）一致性，并同步更新 PRD 第 3/4 节契约、[ARCHITECTURE_v1.0.1.md](./ARCHITECTURE_v1.0.1.md)、[README.md](../../README.md)、[ROADMAP.md](../ROADMAP.md) 及 [IMPLEMENTATION_ARCHIVE.md](../IMPLEMENTATION_ARCHIVE.md) | 已同步 |
 
-> **下一步**：按 [ROADMAP.md](../ROADMAP.md) 规范从 `main` 切出功能分支，进入**阶段 1（3D LUT 拍照风格体系 · F-06 / F-07 / F-08）**编码实现。
+> **下一步**：`v1.0.1` 阶段 1 与阶段 2 已全部完成开发、单测与真机验收，待将 `feat/ai-composition-v2` 按 `--no-ff` 合并回 `main` 后打 `v1.0.1` 发布 Tag 并推送远端。

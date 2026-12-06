@@ -47,9 +47,9 @@ object FrameTracker {
 
     const val TRACK_WIDTH = 96
 
-    fun toLuma(bitmap: Bitmap, targetWidth: Int = TRACK_WIDTH): LumaFrame {
+    fun toLuma(bitmap: Bitmap, targetWidth: Int = TRACK_WIDTH, targetHeight: Int? = null): LumaFrame {
         val w = targetWidth
-        val h = max(8, (bitmap.height.toFloat() / bitmap.width * w).roundToInt())
+        val h = targetHeight ?: max(8, (bitmap.height.toFloat() / bitmap.width * w).roundToInt())
         val scaled = Bitmap.createScaledBitmap(bitmap, w, h, true)
         val pixels = IntArray(w * h)
         scaled.getPixels(pixels, 0, w, 0, 0, w, h)
@@ -66,7 +66,7 @@ object FrameTracker {
     }
 
     /**
-     * 先在 1/2 分辨率做大范围粗搜索（可利用上一帧结果缩小范围），再在全分辨率做局部精搜索
+     * 先在 1/2 分辨率做大范围粗搜索（含次高伪峰抑制与可信度校验），再在全分辨率做局部精搜索
      */
     fun estimateShift(ref: LumaFrame, cur: LumaFrame, previous: TrackResult?): TrackResult {
         if (ref.width != cur.width || ref.height != cur.height) {
@@ -74,18 +74,22 @@ object FrameTracker {
         }
         val refC = ref.downsample2x()
         val curC = cur.downsample2x()
-        val maxDx = (refC.width * 0.62f).toInt()
-        val maxDy = (refC.height * 0.62f).toInt()
+        val maxDx = (refC.width * 0.44f).toInt()
+        val maxDy = (refC.height * 0.44f).toInt()
 
         var best: Triple<Int, Int, Float>? = null
+        var coarsePeakMarginOk = true
         if (previous != null && previous.reliable) {
             val px = (previous.shiftX * refC.width).roundToInt()
             val py = (previous.shiftY * refC.height).roundToInt()
-            best = searchRange(refC, curC, px - 6, px + 6, py - 6, py + 6, maxDx, maxDy, step = 1)
-            if (best.third < 0.55f) best = null
+            val local = searchRange(refC, curC, px - 6, px + 6, py - 6, py + 6, maxDx, maxDy, step = 1)
+            if (local.third >= 0.66f) {
+                best = local
+            }
         }
         if (best == null) {
-            val coarse = searchRange(refC, curC, -maxDx, maxDx, -maxDy, maxDy, maxDx, maxDy, step = 2)
+            val (coarse, margin) = searchCoarseWithMargin(refC, curC, maxDx, maxDy, step = 2)
+            coarsePeakMarginOk = margin >= 0.08f || coarse.third >= 0.78f
             best = searchRange(
                 refC, curC,
                 coarse.first - 2, coarse.first + 2,
@@ -99,15 +103,59 @@ object FrameTracker {
         val fine = searchRange(
             ref, cur,
             fx - 2, fx + 2, fy - 2, fy + 2,
-            (ref.width * 0.65f).toInt(), (ref.height * 0.65f).toInt(), step = 1
+            (ref.width * 0.48f).toInt(), (ref.height * 0.48f).toInt(), step = 1
         )
         val score = fine.third
+        val isUnique = coarsePeakMarginOk || score >= 0.78f
         return TrackResult(
             shiftX = fine.first.toFloat() / ref.width,
             shiftY = fine.second.toFloat() / ref.height,
             score = score,
-            reliable = score >= 0.42f
+            reliable = score >= 0.60f && isUnique
         )
+    }
+
+    private fun searchCoarseWithMargin(
+        ref: LumaFrame,
+        cur: LumaFrame,
+        limitX: Int,
+        limitY: Int,
+        step: Int
+    ): Pair<Triple<Int, Int, Float>, Float> {
+        var bestDx = 0
+        var bestDy = 0
+        var bestScore = -2f
+        val dxs = ArrayList<Int>(512)
+        val dys = ArrayList<Int>(512)
+        val scores = ArrayList<Float>(512)
+
+        var dy = -limitY
+        while (dy <= limitY) {
+            var dx = -limitX
+            while (dx <= limitX) {
+                val s = zncc(ref, cur, dx, dy)
+                dxs.add(dx)
+                dys.add(dy)
+                scores.add(s)
+                if (s > bestScore) {
+                    bestScore = s
+                    bestDx = dx
+                    bestDy = dy
+                }
+                dx += step
+            }
+            dy += step
+        }
+
+        var secondBest = -2f
+        for (i in scores.indices) {
+            val sep = max(kotlin.math.abs(dxs[i] - bestDx), kotlin.math.abs(dys[i] - bestDy))
+            if (sep >= 5 && scores[i] > secondBest) {
+                secondBest = scores[i]
+            }
+        }
+        val margin = if (secondBest > -1.5f) bestScore - secondBest else 1.0f
+        return Triple(bestDx, bestDy, bestScore) to margin
     }
 
     private fun searchRange(
@@ -145,7 +193,7 @@ object FrameTracker {
     }
 
     /**
-     * 比较 ref(x, y) 与 cur(x + dx, y + dy) 在重叠区域内的 ZNCC；重叠过小的位移给予惩罚
+     * 比较 ref(x, y) 与 cur(x + dx, y + dy) 在重叠区域内的 ZNCC；要求至少 48% 重叠以防边角伪峰
      */
     private fun zncc(ref: LumaFrame, cur: LumaFrame, dx: Int, dy: Int): Float {
         val w = ref.width
@@ -158,7 +206,7 @@ object FrameTracker {
         val oh = y1 - y0
         if (ow <= 4 || oh <= 4) return -1f
         val overlap = (ow * oh).toFloat() / (w * h)
-        if (overlap < 0.30f) return -1f
+        if (overlap < 0.48f) return -1f
 
         var sr = 0.0
         var sc = 0.0

@@ -1,6 +1,6 @@
 # 构图搭子（aiCamera）Git 版本与分支管理路线
 
-> **当前基线**：已封版 **`v1.0.0`**，当前开发版本号 **`1.0.1`**  
+> **当前基线**：已封版 **`v1.0.0`**，**`v1.0.1`**（阶段 1 `feat/lut-style` 已合并至 `main`；阶段 2 `feat/ai-composition-v2` 已完成开发与真机联调，待 `--no-ff` 合并并打 `v1.0.1` Tag 封版）  
 > **适用范围**：`main` 主干保护、特性开发、真机热修、版本封版与 Tag 发布
 
 ---
@@ -39,40 +39,21 @@ hotfix/*      ──────────────────────
 
 ## 3. 各阶段 Git 标准操作流程
 
-### 阶段 A：V1.0 封版（当前节点）
+### 阶段 A：V1.0 封版（已完成）
+- `v1.0.0` 已打 Tag 归档；`v1.0.1` 阶段 1（`feat/lut-style`）已按 `--no-ff` 合并入 `main`（`c5aa62d`）并清理旧分支。
+
+### 阶段 B：日常迭代与 `v1.0.1` 收口流程
+1. 在 `feat/ai-composition-v2` 确认单测（`:photo-advisor-core:test`）与 Android 构建（`:android-app:assembleDebug`）全绿，按功能模块提交；
+2. 切回 `main` 执行 `--no-ff` 合并并删除功能分支：
 ```bash
-# 1. 检查工作区状态，确认无需追踪的构建产物未被纳入
-git status
-
-# 2. 提交 V1.0 最终收口改动到 main
-git add -A
-git commit -m "chore(release): finalize v1.0.0"
-
-# 3. 在 main 当前提交上打 V1.0 封版 Tag
-git tag -a v1.0.0 -m "Release v1.0.0"
-
-# 4. 如有远程仓库，同步推送主干与 Tag
-git push origin main --tags
+git checkout main
+git merge --no-ff feat/ai-composition-v2
+git branch -d feat/ai-composition-v2
 ```
-
-### 阶段 B：日常迭代开发（V1.0 之后）
-每次开始新改动前，不直接在 `main` 上提交，统一从最新 `main` 切分支：
+3. 提交 `v1.0.1` 封版文档与 Tag 并推送：
 ```bash
-# 1. 确保 main 在最新基线
-git checkout main
-git pull origin main   # 若有远程
-
-# 2. 切出功能/修复分支
-git checkout -b feat/xxx   # 或 fix/xxx
-
-# 3. 分步小粒度提交，真机验证通过后合并回 main
-git add <相关文件>
-git commit -m "feat: ..."
-
-# 4. 合并回 main（推荐 --no-ff 保留清晰分支节点，或 squash 保持线性）
-git checkout main
-git merge --no-ff feat/xxx
-git branch -d feat/xxx
+git tag -a v1.0.1 -m "Release v1.0.1"
+git push origin main --tags
 ```
 
 ### 阶段 C：下一个版本封版（如 `v1.1.0`）
