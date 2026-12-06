@@ -27,11 +27,14 @@ class LutRepository(private val context: Context) {
     private val lutDir = File(context.filesDir, "luts").apply { mkdirs() }
     private val downloadedFilesDir = File(lutDir, "files").apply { mkdirs() }
     private val metaFile = File(lutDir, "styles_meta.json")
+    private val onlineCatalogCacheFile = File(lutDir, "online_catalog_cache.json")
     private val prefs = context.getSharedPreferences("aicamera_lut_prefs", Context.MODE_PRIVATE)
 
-    private val lutCache = object : LruCache<String, CubeLut>(12) {}
-    private val thumbCache = object : LruCache<String, Bitmap>(24) {}
+    private val lutCache = object : LruCache<String, CubeLut>(16) {}
+    private val previewBytesCache = object : LruCache<String, ByteArray>(24) {}
+    private val thumbCache = object : LruCache<String, Bitmap>(48) {}
     private val sampleArt: Bitmap by lazy { CubeLutProcessor.createSampleArtBitmap(128) }
+    private val richPreviewArt: Bitmap by lazy { CubeLutProcessor.createRichPreviewArtBitmap(360, 216) }
 
     private val lock = Any()
 
@@ -49,7 +52,7 @@ class LutRepository(private val context: Context) {
         readStylesLocked().sortedBy { it.sortOrder }
     }
 
-    fun loadDrawerStyles(): List<LutStyleItem> = loadAllStyles().filter { it.enabledInDrawer }
+    fun loadDrawerStyles(): List<LutStyleItem> = loadAllStyles()
 
     fun getOriginalThumbnail(): Bitmap {
         val key = "__original__"
@@ -64,6 +67,42 @@ class LutRepository(private val context: Context) {
         val thumb = CubeLutProcessor.renderThumbnail(sampleArt, lut)
         thumbCache.put(style.id, thumb)
         return thumb
+    }
+
+    fun getCachedThumbnailById(id: String): Bitmap? = thumbCache.get(id)
+
+    fun getRichOriginalPreview(): Bitmap = richPreviewArt
+
+    /**
+     * 生成「原图 ｜ 效果」分屏对比图与全幅效果图（在线未安装风格支持按需拉取约 18KB .cube 内存预览并复用下载字节）
+     */
+    suspend fun loadPreviewBitmaps(
+        styleId: String,
+        localStyle: LutStyleItem? = null,
+        onlineItem: OnlineLutCatalogItem? = null
+    ): Result<Pair<Bitmap, Bitmap>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val lut = when {
+                localStyle != null -> loadCubeLut(localStyle)
+                    ?: throw IOException("无法解析本地 LUT 文件")
+                lutCache.get(styleId) != null -> lutCache.get(styleId)
+                onlineItem != null -> {
+                    val bytes = previewBytesCache.get(styleId) ?: downloadBytesWithFallback(onlineItem.file).also {
+                        previewBytesCache.put(styleId, it)
+                    }
+                    CubeLutParser.parse(bytes.inputStream(), onlineItem.name).also { parsed ->
+                        lutCache.put(styleId, parsed)
+                        if (thumbCache.get(styleId) == null) {
+                            thumbCache.put(styleId, CubeLutProcessor.renderThumbnail(sampleArt, parsed))
+                        }
+                    }
+                }
+                else -> throw IOException("未找到风格数据源")
+            }
+            val split = CubeLutProcessor.renderSplitComparison(richPreviewArt, lut)
+            val full = CubeLutProcessor.applyToBitmap(richPreviewArt, lut, 1.0f)
+            split to full
+        }
     }
 
     fun loadCubeLut(style: LutStyleItem): CubeLut? {
@@ -185,35 +224,89 @@ class LutRepository(private val context: Context) {
         }
     }
 
-    suspend fun fetchOnlineCatalog(): Result<List<OnlineLutCatalogItem>> = withContext(Dispatchers.IO) {
+    data class CachedOnlineCatalog(
+        val items: List<OnlineLutCatalogItem>,
+        val fetchedAtMs: Long
+    )
+
+    fun loadCachedOnlineCatalog(): CachedOnlineCatalog? {
+        if (!onlineCatalogCacheFile.exists()) return null
+        return runCatching {
+            val root = JSONObject(onlineCatalogCacheFile.readText(Charsets.UTF_8))
+            val fetchedAtMs = root.optLong("fetchedAtMs", 0L)
+            val items = parseCatalogItems(root.getJSONArray("items"))
+            CachedOnlineCatalog(items = items, fetchedAtMs = fetchedAtMs)
+        }.getOrNull()
+    }
+
+    suspend fun fetchOnlineCatalog(): Result<CachedOnlineCatalog> = withContext(Dispatchers.IO) {
         runCatching {
-            val jsonText = downloadTextWithFallback("manifest.json")
-            val root = JSONObject(jsonText)
-            val arr = root.getJSONArray("items")
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val obj = arr.getJSONObject(i)
-                    add(
-                        OnlineLutCatalogItem(
-                            id = obj.getString("id"),
-                            brand = obj.getString("brand"),
-                            name = obj.getString("name"),
-                            description = obj.optString("description", ""),
-                            colorSpace = obj.optString("colorSpace", "Rec.709"),
-                            file = obj.getString("file"),
-                            sizeBytes = obj.optLong("sizeBytes", 0L)
-                        )
+            val bestRoot = fetchNewestManifest()
+            val arr = bestRoot.getJSONArray("items")
+            val items = parseCatalogItems(arr)
+            val now = System.currentTimeMillis()
+            val cacheObj = JSONObject().apply {
+                put("fetchedAtMs", now)
+                put("version", bestRoot.optInt("version", 1))
+                put("items", arr)
+            }
+            onlineCatalogCacheFile.writeText(cacheObj.toString(), Charsets.UTF_8)
+            CachedOnlineCatalog(items = items, fetchedAtMs = now)
+        }
+    }
+
+    private fun parseCatalogItems(arr: JSONArray): List<OnlineLutCatalogItem> {
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                add(
+                    OnlineLutCatalogItem(
+                        id = obj.getString("id"),
+                        brand = obj.getString("brand"),
+                        name = obj.getString("name"),
+                        description = obj.optString("description", ""),
+                        colorSpace = obj.optString("colorSpace", "Rec.709"),
+                        file = obj.getString("file"),
+                        sizeBytes = obj.optLong("sizeBytes", 0L)
                     )
-                }
+                )
             }
         }
+    }
+
+    private fun fetchNewestManifest(): JSONObject {
+        var bestRoot: JSONObject? = null
+        var bestVersion = -1
+        var lastError: Throwable? = null
+        for (base in CATALOG_BASE_URLS) {
+            try {
+                val text = downloadUrlBytes(base + "manifest.json").toString(Charsets.UTF_8)
+                val obj = JSONObject(text)
+                val ver = obj.optInt("version", 1)
+                if (bestRoot == null || ver > bestVersion) {
+                    bestRoot = obj
+                    bestVersion = ver
+                }
+                // raw / gcore 拿到最新清单即刻返回，避免多余等待
+                if ("raw.githubusercontent.com" in base || ver >= MIN_EXPECTED_CATALOG_VERSION) {
+                    return obj
+                }
+            } catch (t: Throwable) {
+                lastError = t
+            }
+        }
+        return bestRoot ?: throw IOException("在线风格库连接失败：${lastError?.message ?: "请检查网络"}", lastError)
     }
 
     suspend fun downloadOnlineStyle(catalogItem: OnlineLutCatalogItem): Result<LutStyleItem> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val rawBytes = downloadBytesWithFallback(catalogItem.file)
-                val parsed = CubeLutParser.parse(rawBytes.inputStream(), catalogItem.name)
+                val rawBytes = previewBytesCache.get(catalogItem.id)
+                    ?: downloadBytesWithFallback(catalogItem.file).also {
+                        previewBytesCache.put(catalogItem.id, it)
+                    }
+                val parsed = lutCache.get(catalogItem.id)
+                    ?: CubeLutParser.parse(rawBytes.inputStream(), catalogItem.name)
 
                 val destFile = File(downloadedFilesDir, "${catalogItem.id}.cube")
                 destFile.writeBytes(rawBytes)
@@ -270,34 +363,36 @@ class LutRepository(private val context: Context) {
         return uri.lastPathSegment?.substringAfterLast('/')
     }
 
-    private fun downloadTextWithFallback(relativePath: String): String {
-        return downloadBytesWithFallback(relativePath).toString(Charsets.UTF_8)
-    }
-
     private fun downloadBytesWithFallback(relativePath: String): ByteArray {
         var lastError: Throwable? = null
         for (base in CATALOG_BASE_URLS) {
             try {
-                val conn = (URL(base + relativePath).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 8000
-                    readTimeout = 10000
-                    requestMethod = "GET"
-                    setRequestProperty("Accept", "*/*")
-                }
-                try {
-                    val code = conn.responseCode
-                    if (code in 200..299) {
-                        return conn.inputStream.use { it.readBytes() }
-                    }
-                    throw IOException("HTTP $code")
-                } finally {
-                    conn.disconnect()
-                }
+                return downloadUrlBytes(base + relativePath)
             } catch (t: Throwable) {
                 lastError = t
             }
         }
         throw IOException("在线风格库连接失败：${lastError?.message ?: "请检查网络"}", lastError)
+    }
+
+    private fun downloadUrlBytes(fullUrl: String): ByteArray {
+        val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 5000
+            readTimeout = 8000
+            useCaches = false
+            requestMethod = "GET"
+            setRequestProperty("Accept", "*/*")
+            setRequestProperty("Cache-Control", "no-cache")
+        }
+        try {
+            val code = conn.responseCode
+            if (code in 200..299) {
+                return conn.inputStream.use { it.readBytes() }
+            }
+            throw IOException("HTTP $code")
+        } finally {
+            conn.disconnect()
+        }
     }
 
     private fun ensureSeededLocked() {
@@ -420,10 +515,12 @@ class LutRepository(private val context: Context) {
 
     companion object {
         private const val KEY_ACTIVE_STYLE_ID = "active_style_id"
+        private const val MIN_EXPECTED_CATALOG_VERSION = 2
         private val CATALOG_BASE_URLS = listOf(
+            "https://gcore.jsdelivr.net/gh/WJGouzi/aiCamera@main/lut-catalog/",
+            "https://raw.githubusercontent.com/WJGouzi/aiCamera/main/lut-catalog/",
             "https://cdn.jsdelivr.net/gh/WJGouzi/aiCamera@main/lut-catalog/",
-            "https://fastly.jsdelivr.net/gh/WJGouzi/aiCamera@main/lut-catalog/",
-            "https://raw.githubusercontent.com/WJGouzi/aiCamera/main/lut-catalog/"
+            "https://fastly.jsdelivr.net/gh/WJGouzi/aiCamera@main/lut-catalog/"
         )
     }
 }

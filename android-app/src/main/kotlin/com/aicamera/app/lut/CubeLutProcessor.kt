@@ -187,4 +187,117 @@ object CubeLutProcessor {
             applyToBitmap(sample, lut, 1.0f)
         }
     }
+
+    /**
+     * 高美感多色彩维度的摄影样例图（蓝天云朵高光 + 暖阳建筑立面 + 深色阴影 + 绿植 + 湖面反光），
+     * 用于预览浮层直观对比不同胶片/电影/黑白 LUT 的影调与色彩分离效果。
+     */
+    fun createRichPreviewArtBitmap(widthPx: Int = 360, heightPx: Int = 216): Bitmap {
+        val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val w = widthPx.toFloat()
+        val h = heightPx.toFloat()
+
+        // 晴朗渐层天空
+        val skyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, h * 0.62f,
+                intArrayOf(0xFF2B5C8F.toInt(), 0xFF79AEDB.toInt(), 0xFFD9E9F7.toInt()),
+                floatArrayOf(0f, 0.58f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, w, h * 0.64f, skyPaint)
+
+        // 柔和云朵高光
+        val cloudPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFDF8F0.toInt() }
+        canvas.drawCircle(w * 0.24f, h * 0.22f, h * 0.085f, cloudPaint)
+        canvas.drawCircle(w * 0.29f, h * 0.20f, h * 0.105f, cloudPaint)
+        canvas.drawCircle(w * 0.35f, h * 0.23f, h * 0.075f, cloudPaint)
+
+        // 远山青灰层次
+        val hillPath = Path().apply {
+            moveTo(0f, h * 0.62f)
+            lineTo(w * 0.18f, h * 0.45f)
+            lineTo(w * 0.42f, h * 0.57f)
+            lineTo(w * 0.68f, h * 0.42f)
+            lineTo(w, h * 0.56f)
+            lineTo(w, h * 0.66f)
+            lineTo(0f, h * 0.66f)
+            close()
+        }
+        canvas.drawPath(hillPath, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF516F7D.toInt() })
+
+        // 水面倒影与浅滩
+        val waterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, h * 0.62f, 0f, h,
+                intArrayOf(0xFF3E6E8B.toInt(), 0xFF1F384A.toInt()),
+                null,
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, h * 0.62f, w, h, waterPaint)
+
+        // 岸边绿植
+        val foliagePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF447855.toInt() }
+        canvas.drawRect(0f, h * 0.60f, w * 0.52f, h * 0.69f, foliagePaint)
+        canvas.drawCircle(w * 0.14f, h * 0.59f, h * 0.11f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF569062.toInt() })
+        canvas.drawCircle(w * 0.22f, h * 0.61f, h * 0.09f, foliagePaint)
+
+        // 阳光建筑主立面（暖肤/暖墙参考色）
+        val sunlitWall = Path().apply {
+            moveTo(w * 0.38f, h * 0.88f)
+            lineTo(w * 0.38f, h * 0.36f)
+            lineTo(w * 0.64f, h * 0.23f)
+            lineTo(w * 0.64f, h * 0.88f)
+            close()
+        }
+        canvas.drawPath(sunlitWall, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE8B482.toInt() })
+
+        // 建筑背阴立面（阴影冷调分离检验）
+        val shadowWall = Path().apply {
+            moveTo(w * 0.64f, h * 0.23f)
+            lineTo(w * 0.84f, h * 0.34f)
+            lineTo(w * 0.84f, h * 0.88f)
+            lineTo(w * 0.64f, h * 0.88f)
+            close()
+        }
+        canvas.drawPath(shadowWall, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF2D353F.toInt() })
+
+        // 亮面窗口与红褐屋檐（高光与暖红表现）
+        canvas.drawRect(w * 0.44f, h * 0.48f, w * 0.54f, h * 0.64f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFC75B43.toInt() })
+        canvas.drawRect(w * 0.69f, h * 0.46f, w * 0.77f, h * 0.62f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF4D59B.toInt() })
+
+        // 前景暗部石阶
+        canvas.drawRect(w * 0.34f, h * 0.86f, w * 0.88f, h, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1A1D22.toInt() })
+        return bmp
+    }
+
+    /**
+     * 生成「左：原图 ｜ 右：LUT 效果」左右分屏对比图
+     */
+    fun renderSplitComparison(sample: Bitmap, lut: CubeLut): Bitmap {
+        val graded = applyToBitmap(sample, lut, 1.0f)
+        val w = sample.width
+        val h = sample.height
+        val splitX = w / 2
+        val out = sample.copy(Bitmap.Config.ARGB_8888, true)
+
+        val row = IntArray(w - splitX)
+        for (y in 0 until h) {
+            graded.getPixels(row, 0, w - splitX, splitX, y, w - splitX, 1)
+            out.setPixels(row, 0, w - splitX, splitX, y, w - splitX, 1)
+        }
+        graded.recycle()
+
+        // 中央极细高对比分割线
+        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xE6FFFFFF.toInt()
+            strokeWidth = 2f
+        }
+        val canvas = Canvas(out)
+        canvas.drawLine(splitX.toFloat(), 0f, splitX.toFloat(), h.toFloat(), linePaint)
+        return out
+    }
 }
