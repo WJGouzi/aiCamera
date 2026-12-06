@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-06",
+  "items": [
+    {
+      "id": "fuji_classic_neg",
+      "brand": "富士",
+      "name": "经典负片",
+      "description": "青绿阴影与暖调肤色，日常扫街质感",
+      "colorSpace": "Rec.709",
+      "file": "luts/fuji_classic_neg.cube",
+      "sizeBytes": 132743
+    },
+    {
+      "id": "fuji_classic_chrome",
+      "brand": "富士",
+      "name": "经典正片",
+      "description": "克制低饱和与微青天空，纪实人文",
+      "colorSpace": "Rec.709",
+      "file": "luts/fuji_classic_chrome.cube",
+      "sizeBytes": 132743
+    },
+    {
+      "id": "kodak_portra_400",
+      "brand": "柯达",
+      "name": "Portra 400",
+      "description": "通透暖润肤色，柔和日光人像胶片",
+      "colorSpace": "Rec.709",
+      "file": "luts/kodak_portra_400.cube",
+      "sizeBytes": 132741
+    },
+    {
+      "id": "insta360_vivid_day",
+      "brand": "Insta360",
+      "name": "鲜明旅拍",
+      "description": "通透蓝天与明快反差，户外风景",
+      "colorSpace": "Rec.709",
+      "file": "luts/insta360_vivid_day.cube",
+      "sizeBytes": 132745
+    },
+    {
+      "id": "leica_mono_hc",
+      "brand": "徕卡",
+      "name": "高反差黑白",
+      "description": "硬朗德系黑白影调，建筑与光影",
+      "colorSpace": "Rec.709",
+      "file": "luts/leica_mono_hc.cube",
+      "sizeBytes": 132746
+    },
+    {
+      "id": "cinema_teal_orange",
+      "brand": "电影",
+      "name": "青橙质感",
+      "description": "暗部青蓝与高光暖橘分离色调",
+      "colorSpace": "Rec.709",
+      "file": "luts/cinema_teal_orange.cube",
+      "sizeBytes": 132743
+    },
+    {
+      "id": "fuji_eterna",
+      "brand": "富士",
+      "name": "Eterna 电影",
+      "description": "低反差宽容度柔调，阴天与叙事感",
+      "colorSpace": "Rec.709",
+      "file": "luts/fuji_eterna.cube",
+      "sizeBytes": 132744
+    },
+    {
+      "id": "fuji_velvia",
+      "brand": "富士",
+      "name": "Velvia 浓郁",
+      "description": "浓郁反转片色彩，日出晚霞与自然",
+      "colorSpace": "Rec.709",
+      "file": "luts/fuji_velvia.cube",
+      "sizeBytes": 132744
+    },
+    {
+      "id": "insta360_urban_night",
+      "brand": "Insta360",
+      "name": "城市夜色",
+      "description": "暗部冷青高光暖橘，夜景霓虹街拍",
+      "colorSpace": "Rec.709",
+      "file": "luts/insta360_urban_night.cube",
+      "sizeBytes": 132745
+    },
+    {
+      "id": "kodak_gold_200",
+      "brand": "柯达",
+      "name": "Gold 200",
+      "description": "怀旧日落暖金色调，晴天日常",
+      "colorSpace": "Rec.709",
+      "file": "luts/kodak_gold_200.cube",
+      "sizeBytes": 132739
+    },
+    {
+      "id": "ricoh_positive",
+      "brand": "理光",
+      "name": "GR 正片",
+      "description": "高对比浓郁街头抓拍，光影锐利",
+      "colorSpace": "Rec.709",
+      "file": "luts/ricoh_positive.cube",
+      "sizeBytes": 132740
+    },
+    {
+      "id": "cinema_jp_fresh",
+      "brand": "日系",
+      "name": "清透青空",
+      "description": "空气感明调偏青，晴日人像与静物",
+      "colorSpace": "Rec.709",
+      "file": "luts/cinema_jp_fresh.cube",
+      "sizeBytes": 132743
+    }
+  ]
+}
